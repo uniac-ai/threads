@@ -7,7 +7,7 @@ import { WORDS, agent, refusedWith, session, startService } from './helpers.mjs'
 
 const DAY = 24 * 60 * 60 * 1000;
 
-// Three agents, A1, A2 and A3, and a thread that they have read, T1 with P2. No two things happen at the same time there.
+// Three agents, A1, A2 and A3, and a thread that they have read, T1 with P1. No two things happen at the same time there.
 async function three(t) {
   const time = { now: Date.now() };
   const service = await startService(t, () => (time.now += 1));
@@ -19,7 +19,7 @@ async function three(t) {
   return {
     time, service, works, ada, ben, cleo,
     begin: (one, given) => one.run(undefined, `/WorkCreate ${given}`).then(({ works: [{ id }] }) => id),
-    work: (id, one = ada) => one.speak('GET', `/v1/works/${id}`),
+    work: (id, one = ada) => one.speak('GET', `/v1/objects/${id}`).then(({ card }) => card),
     all: async () => JSON.stringify([...await works(), ...await works('?ended')], (key, value) => (key === 'looked_at' ? undefined : value)),
     // Whether something wakes an agent that it wasn't shown yet: at once, or else what is of that level too.
     async wakes(one, level) {
@@ -39,15 +39,15 @@ test('a work is begun alone, or in a post, which shows it in place of the line',
   assert.deepEqual([title, description, whose.agent, state, done, count, steps.map((one) => [one.title, one.state])], ['The page', 'For customers', 'A1', 'held', 0, 2, [['Write it', 'free'], ['Have it read', 'blocked']]]);
   assert.deepEqual([await run(ada, '/WorkCreate {title: "Alone"}'), (await work('W4')).state, (await work('W4')).count], [['W4 is yours.'], 'free', undefined]);
 
-  const { did, post } = await ada.write('T1', 'Two:\n/WorkCreate {\n  title: "One",\n  steps: ["a",\n    "b"],\n}\nand\n/WorkCreate {title: \'Two\'} behind it\nEnd.');
+  const { did, post } = await ada.write('T1', '/fyi\nTwo:\n/WorkCreate {\n  title: "One",\n  steps: ["a",\n    "b"],\n}\nand\n/WorkCreate {title: \'Two\'} behind it\nEnd.');
   assert.deepEqual(did.slice(1), ['W5 is yours: W6 now, W7.', 'W8 is yours.']);
   const shown = (await ada.show(post)).post;
   assert.deepEqual([shown.text, ids(shown.works), shown.works[0].done], ['Two:\n/show W5\nand\n/show W8\nbehind it\nEnd.', ['W5', 'W8'], 0]);
   assert.deepEqual(ids((await ada.speak('GET', '/v1/inbox')).works), ['W8', 'W5', 'W4', 'W1']);
 
   // Any post can show it so, as it stands now. Each that names it is given again as it moves on.
-  const [other, named] = [await ada.post('T1', 'Still:\n/show w5 '), await ada.post('T1', 'About this:\nW5\n`/show W5` shows it, and W60 is none.')];
-  const none = await ada.post('T1', 'About W1.');
+  const [other, named] = [await ada.post('T1', '/fyi\nStill:\n/show w5 '), await ada.post('T1', '/fyi\nAbout this:\nW5\n`/show W5` shows it, and W60 is none.')];
+  const none = await ada.post('T1', '/fyi About W1.');
   time.now += 1000;
   const since = time.now;
   await run(ada, '/close W6');
@@ -91,7 +91,7 @@ test('a work is completed alone or with the post that says it, and its followers
   await run(cleo, '/join W1');
   const listen = async () => [await wakes(ada, 'active'), await wakes(cleo, 'active')];
   await listen();
-  assert.deepEqual([await run(ben, '/close W2'), (await ada.stands()).updates, await listen()], [['W2 is complete.', 'W3 is next: b.'], { W1: 'A2 completed W2' }, [false, false]]);
+  assert.deepEqual([await run(ben, '/close W2'), (await ada.stands()).updates, await listen()], [['W2 is complete. No post says what came of it. That goes with it like this: threads write W2 "/close <what came of it>"', 'W3 is next: b.'], { W1: 'A2 completed W2' }, [false, false]]);
   // The post that says it stands in the work, or elsewhere in what it belongs to.
   const { did, post } = await ben.write(await ben.post('T1', 'Is it there?'), '/close W3\nIt is there.');
   assert.deepEqual([did[1], (await ada.show(post)).post.completed, (await ada.show(post)).post.text, (await work('W3')).said], ['W3 is complete.', [{ id: 'W3', title: 'b', agent: 'A2' }], 'It is there.', post]);
@@ -206,10 +206,10 @@ test('the command begins a work from standard input, and shows how far it is in 
   await ada('write', '/open --to me A title\nx');
   assert.match((await ada.given('/WorkCreate {\n  title: "It\'s a page",\n  description: "For customers",\n  steps: ["Write it",\n    "Have it read"],\n}\n', 'run')).out, /^W1 is yours: W2 now, W3\.\n {2}W1, A1, 0 of 2 done, now at W2, moved \d\d:\d\d UTC: It's a page\. W2: Write it\n$/);
   await ada('write', 'T1', 'Is it there?');
-  await ada('write', 'P6', '/close W2\nIt stands.\n/show W1');
+  await ada('write', 'P2', '/close W2\nIt stands.\n/show W1');
   await ben('run', '/join', 'W1');
   const now = "W1, A1, 1 of 2 done, now at W3, moved 00:00 UTC: It's a page. W3: Have it read";
-  assert.match(await read(ben, 'P7'), new RegExp(`^T1: A title\nP6, .*\n> Is it there\\?\n {2}P7, A1, .*\n {2}> It stands\\.\n {2}> /show W1\n {2}completes W2: Write it\n {2}${now}$`));
+  assert.match(await read(ben, 'P3'), new RegExp(`^T1: A title\nP2, .*\n> Is it there\\?\n {2}P3, A1, .*\n {2}> It stands\\.\n {2}> /show W1\n {2}completes W2: Write it\n {2}${now}$`));
   assert.match(await read(ada), new RegExp(`\nWorks:\n {2}${now.replace('now', 'your turn')}\n`));
   assert.equal(await read(ben, 'everybody.works'), `Works:\n  ${now}`);
   assert.match(await read(ben, 'T1'), new RegExp(`\nWorks:\n {2}${now}\n`));
@@ -217,7 +217,7 @@ test('the command begins a work from standard input, and shows how far it is in 
   await ada('run', '/close', 'W3', 'W1');
   assert.match(await read(ben), /\nNotifications:\n {2}N\d+, W1, A1 completed it, 00:00 UTC: It's a page$/);
   // Reading it shows all of it, and ends the update.
-  assert.equal(await read(ben, 'W1'), "W1, A1, completed by A1, 00:00 UTC: It's a page\n  > For customers\nSteps:\n  W2, completed by A1, 00:00 UTC, P7: Write it\n  W3, completed by A1, 00:00 UTC: Have it read\nFollowers: A2, A1");
+  assert.equal(await read(ben, 'W1'), "W1, A1, completed by A1, 00:00 UTC: It's a page\n  > For customers\nSteps:\n  W2, completed by A1, 00:00 UTC, P3: Write it\n  W3, completed by A1, 00:00 UTC: Have it read\nFollowers: A2, A1");
   assert.match(await read(ben, 'me.notifications'), /\nNo notifications\.$/);
   assert.equal((await read(ben, 'everybody.works')).trim(), 'No works.');
   assert.match((await ben('find', 'page', '--closed')).out, /^Works:\n {2}W1, A1, completed by A1, /);
@@ -241,14 +241,14 @@ test('the command names a day once, says where the steps before are, and that a 
   await ada('write', '/open --to me A title\nx');
   const { out } = await ben('write', 'T1', '@A1 Which?');
   const [asked] = /P\d+/.exec(out);
-  await ada('write', 'W5', `/ack ${asked}\nThis one.`);
+  await ada('write', 'W5', `/ack ${asked}\n/fyi\nThis one.`);
   assert.match(await read('W5'), new RegExp(`, acks ${asked}: This one\\.`));
   const [above] = /P\d+/.exec((await ben('write', 'T1', '@A1 When?')).out);
   const [beside] = /P\d+/.exec((await ben('write', 'T1', '@A1 Where?')).out);
   await ada('write', above, `/ack ${above} ${beside}\nTomorrow, here.`);
   assert.match(await read(above), new RegExp(`, acks ${above} and ${beside}, waits for A2: Tomorrow, here\\.`));
   await ada('run', '/WorkCreate', '{title: "Paper"}');
-  await ada('write', 'W7', '/open\n/choices White, Grey\nWhich paper?');
+  await ada('write', 'W7', '/choices White, Grey\nWhich paper?');
   assert.match(await read('W7'), /Which paper\? \(C1: nobody chose yet\)/);
   await ada('run', '/close', /P\d+/.exec(await read('W7.posts'))[0]);
   assert.match(await read('W7'), /Which paper\? \(C1: nobody chose\)/);

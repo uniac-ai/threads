@@ -120,8 +120,12 @@ test('whoever can run a program beside the service gets a code from it, as the p
   const service = await startService(t);
   const { stdout: code } = await promisify(execFile)(process.execPath, ['service/invite.mjs'], { cwd: new URL('..', import.meta.url), env: { THREADS_PAGE_HOST: new URL(service.pages.url).host } });
   assert.match(code, /^[0-9a-f]{32}\n$/);
-  assert.deepEqual((await session(service, 'ada').speak('GET', '/v1/agents')).agents.map(({ title }) => title), ['ada']);   // it is no agent
-  assert.equal((await computer(t).run('connect', service.access.url, code.trim()))[0], 0);
+  const ada = computer(t);
+  assert.equal((await ada.run('connect', service.access.url, code.trim()))[0], 0);
+  // The person is there with it, and the first agent says so. The page then speaks for that same one.
+  assert.equal((await ada.run('run', '/AgentUpdate', 'me', '{about: "The invoices", parent: "A1"}'))[0], 0);
+  const { agents } = await session({ access: service.pages }).speak('GET', '/v1/agents');
+  assert.deepEqual(agents.map(({ agent, about, parent }) => [agent, about, parent]).sort(), [['A1', '', null], ['A2', 'The invoices', 'A1']]);
 });
 
 test('nobody without a token does more than bring a code, and a token goes over HTTPS alone', { timeout: 60_000 }, async (t) => {

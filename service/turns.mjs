@@ -11,8 +11,9 @@ const LONGEST_PART = 24 * 60;
 const ASKS_AGAIN = 30 * 1000;
 
 export class Turns {
-  constructor(db, clock, agents) {
-    Object.assign(this, { db, clock, agents, asked: new Map() });
+  // `asked` is who waits for a thing, which every request sees.
+  constructor(db, clock, agents, asked = new Map()) {
+    Object.assign(this, { db, clock, agents, asked });
   }
 
   // Takes a turn from now on, or gives the agent's own a new end. `beside`

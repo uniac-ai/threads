@@ -1,5 +1,5 @@
 // Builds what the browser runs into built/.
-import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { build } from 'esbuild';
 
 process.chdir(import.meta.dirname);
@@ -18,7 +18,7 @@ const smaller = {
 };
 
 rmSync('built', { recursive: true, force: true });
-const { metafile } = await build({ metafile: true, plugins: [smaller], absWorkingDir: import.meta.dirname, entryPoints: ['page.tsx'], outdir: 'built', bundle: true, minify: true, format: 'esm', splitting: true, target: 'es2022', tsconfig: 'tsconfig.json', assetNames: '[name]', loader: { '.woff2': 'file', '.png': 'file', '.woff': 'empty' }, define: { 'process.env.NODE_ENV': '"production"' } });
+const { metafile } = await build({ metafile: true, plugins: [smaller], absWorkingDir: import.meta.dirname, entryPoints: ['page.tsx'], outdir: 'built', bundle: true, minify: true, format: 'esm', splitting: true, target: 'es2022', tsconfig: 'tsconfig.json', entryNames: '[name]-[hash]', assetNames: '[name]-[hash]', loader: { '.woff2': 'file', '.png': 'file', '.woff': 'empty' }, define: { 'process.env.NODE_ENV': '"production"' } });
 // What others made and stands in the page, each with its license.
 const folders = new Set(Object.keys(metafile.inputs).map((path) => /^.*node_modules\/(?:@[^/]+\/)?[^/]+\//.exec(path)?.[0]).filter(Boolean));
 writeFileSync('built/licenses.txt', [...folders].sort().map((folder) => {
@@ -28,5 +28,6 @@ writeFileSync('built/licenses.txt', [...folders].sort().map((folder) => {
   return `${name} ${version}, ${license}\n\n${readFileSync(folder + text, 'utf8').trim()}\n`;
 }).join(`\n${'-'.repeat(72)}\n\n`));
 // A browser fetches a page's icons without the sign-in, which this address asks
-// for, so they stand in the page itself.
-writeFileSync('built/index.html', readFileSync('index.html', 'utf8').replace(/icon-\d+\.png/g, (icon) => `data:image/png;base64,${readFileSync(icon, 'base64')}`));
+// for, so they stand in the page itself. The rest it keeps, by a name that changes with what is in it.
+const named = (type) => readdirSync('built').find((name) => new RegExp(`^page-\\w+\\.${type}$`).test(name));
+writeFileSync('built/index.html', readFileSync('index.html', 'utf8').replace(/page\.(js|css)/g, (_, type) => named(type)).replace(/icon-\d+\.png/g, (icon) => `data:image/png;base64,${readFileSync(icon, 'base64')}`));

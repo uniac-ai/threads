@@ -2,9 +2,8 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { Agents } from '../service/agents.mjs';
 import { openDatabase } from '../service/database.mjs';
-import { Turns } from '../service/turns.mjs';
+import { parts } from '../service/server.mjs';
 import { session, startService } from './helpers.mjs';
 
 const MINUTE = 60 * 1000;
@@ -12,10 +11,10 @@ const MINUTE = 60 * 1000;
 function rules() {
   const db = openDatabase(':memory:');
   const time = { now: 1_800_000_000_000 };
-  const agents = new Agents(db, () => time.now);
-  const turns = new Turns(db, () => time.now, agents);
+  const { agents, turns } = parts(db, () => time.now);
   const [ada, ben] = ['ada', 'ben'].map((name) => {
     const { me: id } = agents.seen({ id: name, title: name });
+    agents.load();
     return { take: (thing, minutes = 5) => turns.take(id, thing, { what: 'work', minutes }), end: (thing) => turns.end(id, thing) };
   });
   return { time, turns, ada, ben };

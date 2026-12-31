@@ -72,24 +72,8 @@ export class Threads {
       .all(closed ? 1 : 0, member, member, ...has.map(([, value]) => value), ...all).map(({ id }) => id);
   }
 
-  // The same as others see them: at most 50, or all of a member's, and how many there are.
-  find(query) {
-    const ids = this.ids(query);
-    return { threads: ids.slice(0, query.member ? undefined : 50).map((id) => this.one(id)), found: ids.length };
-  }
-
   // The post that says how a thread stands: its outcome, or else the description that holds, unless that was taken out.
-  says = (id) => this.db.prepare('SELECT outcome FROM threads WHERE id = ?').get(id).outcome ?? this.#descriptions(id).at(-1);
-
-  one(id) {
-    return this.head(this.db.prepare('SELECT * FROM threads WHERE id = ?').get(id));
-  }
-
-  // A thread as others see it, without what is said in it.
-  head({ id, title, refs, outcome }) {
-    const end = outcome && this.posts.one(outcome);
-    return { title, ...this.places.history(id), closed_at: end && end.at, ...(end && { outcome: words.beginning(end.text) }), references: refs.split(' ').filter(Boolean) };
-  }
+  says = (id) => this.db.prepare('SELECT coalesce(outcome, (SELECT max(post) FROM descriptions WHERE thread = threads.id)) AS post FROM threads WHERE id = ?').get(id).post;
 
   removeClosedBefore(time) {
     this.places.delete(this.db.prepare('SELECT t.id FROM threads t JOIN places o ON o.id = t.outcome WHERE o.made_at < ?').all(time).map(({ id }) => id));

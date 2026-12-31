@@ -1,11 +1,11 @@
 import { defineElement, useView, type PropsOf } from "@uniac/view-system";
 import { memo, useState, type ReactNode } from "react";
-import { idle, reactions, type Action } from "./actions";
+import { idle, reactions } from "./actions";
 import { act } from "./deed";
 import type { Spot } from "./deeds";
 import { isTyped, lead, useIsTyped, useReplies } from "./drafts";
 import { lineOf, type OnLine } from "./line";
-import { allIn, useRead, useSending, useThread, useWrite, type Agent, type Sending, type Shown, type Step, type Thread } from "./service";
+import { allIn, isAbout, useActions, useRead, useSending, useThread, useWrite, type Agent, type Sending, type Shown, type Step, type Thread } from "./service";
 import { bars, pin, steps as levels } from "./steps";
 import { Adding, Giving } from "./works";
 import { Writing } from "./writing";
@@ -14,6 +14,8 @@ export const ThreadElement = defineElement<{
   thread: Thread | undefined;
   /** What the thread is about, the newest first. */
   descriptions: Shown[];
+  /** Somebody comes near a post whose words aren't there yet. */
+  onNear: (post: string) => void;
   /** What the person said just now, until the thread has it. */
   sending: Sending[];
   /** There is no such place, or it can't be read. */
@@ -77,7 +79,7 @@ export const WorkElement = defineElement<PropsOf<typeof ThreadElement>, "works/W
 
 /** One in a tab behind isn't drawn again as something else on the page changes. */
 export const ThreadScreen = memo(function ThreadScreen({ place, back, isFront }: { place: string; back?: string; isFront: boolean }) {
-  const { thread, error, show, uncover, see } = useThread(place, isFront);
+  const { thread, error, show, uncover, see, come } = useThread(place, isFront);
   const { head, work } = thread ?? {};
   const id = head?.id;
   const me = useRead<Agent>("me", isFront).data;
@@ -93,7 +95,7 @@ export const ThreadScreen = memo(function ThreadScreen({ place, back, isFront }:
   const isHalfWritten = useIsTyped(id);
   const { write: run, error: unrun } = useWrite();
   const [ran, setRan] = useState("");
-  const words = reactions(useRead<{ actions: Action[] }>("actions").data?.actions);
+  const words = reactions(useActions());
   const [OfThread, OfWork] = [useView(ThreadElement), useView(WorkElement)];
   const View = work ? OfWork : OfThread;
   const begin = (at: string) => {
@@ -109,7 +111,7 @@ export const ThreadScreen = memo(function ThreadScreen({ place, back, isFront }:
     uncover(to);
     setWent({ to });
   };
-  const descriptions = (thread?.timeline ?? []).filter(({ did }) => did === "open" || did === "describe").map(({ post }) => thread!.posts.get(post)!).reverse();
+  const descriptions = ((id && thread?.under.get(id)) || []).filter(isAbout).reverse();
   /** How many posts right in the thread are new to the person and didn't come into their sight. */
   const unseen = (id && thread?.under.get(id)?.filter((post) => thread.unread.has(post.id) && !thread.seen.has(post.id)).length) || 0;
   /** The person can close what is open, and what they wrote that still waits for somebody. */
@@ -139,7 +141,7 @@ export const ThreadScreen = memo(function ThreadScreen({ place, back, isFront }:
   }));
   return (
     <View
-      back={back} thread={thread} descriptions={descriptions} sending={sending} failed={error?.message ?? null} me={me} onShow={show} flat={levels.is()} onFlat={levels.set} oneBar={bars.is()} onOneBar={bars.set} onSee={see} act={act} onBegin={begin}
+      back={back} thread={thread} descriptions={descriptions} sending={sending} failed={error?.message ?? null} me={me} onShow={show} flat={levels.is()} onFlat={levels.set} oneBar={bars.is()} onOneBar={bars.set} onSee={see} onNear={come} act={act} onBegin={begin}
       line={thread ? lineOf(thread, me?.agent) : []} onGo={onGo} went={went}
       onRun={onRun} refused={unrun && { at: ran, words: unrun.message }} reactions={words}
       onChoose={(question, options) => onRun(question, options.length ? `choose ${options.join(", ")}` : "ack")}

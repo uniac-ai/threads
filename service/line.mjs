@@ -41,7 +41,7 @@ function parts(text) {
   const [, heading, below] = /^#{1,6}[ \t]+(\S[^\n]*)([^]*)$/.exec(own) ?? [];
   return { heading, body: heading ? unnamed(below) : own };
 }
-const NAMES = /^(?:[\s,]*(?:and\s+)?@[\w-]+)+(?:\s*[,:]\s*|\s+(?![\sa-z]))/;
+const NAMES = /^(?:(?:[\s,]+and\s+|[\s,]*)@[\w-]+)+(?:\s*[,:]\s*|\s+(?![\sa-z]))/;
 const unnamed = (text) => text.replace(NAMES, '').trim() || text.trim();
 // The same text with its heading in a line of its own, where it stands in that of the names.
 export const laidOut = (text) => text.replace(NAMES, (names, _, all) => (/^#{1,6}[ \t]+\S/.test(all.slice(names.length)) ? `${names.trimEnd()}\n\n` : names));

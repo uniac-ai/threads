@@ -94,6 +94,17 @@ test('an agent is carried on 7 days after its last look, and one that lasts is n
   assert.deepEqual([await number(ben), await number(cleo), await number(ben)], ['A5', 'A2', 'A5']);
 });
 
+test('a session that becomes another agent while it waits is woken for that one, with its news', async (t) => {
+  const { ada, ben, cleo } = await start(t, 'ada', 'ben', 'cleo');
+  const thread = await ada.open('A3');
+  const woken = cleo.speak('GET', '/v1/inbox/wakes?wait=20&active=never&passive=never', undefined, 20);
+  await end(ben);
+  await as(cleo, 'A2');
+  await ada.post(thread, '@A2 May it?');
+  const { happened: { items } } = await woken;
+  assert.deepEqual(items.map(({ did, opens }) => [did, opens]), [['mentions you', 'May it?']]);
+});
+
 test('whoever does a work or is waited for becomes no other agent, since that would stay behind', async (t) => {
   const { ada, ben, cleo, dan } = await start(t, 'ada', 'ben', 'cleo', 'dan');
   await ben.run(undefined, 'WorkCreate {title: "One", steps: ["a"]}');

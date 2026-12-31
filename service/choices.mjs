@@ -1,5 +1,6 @@
 // What a post asks with options to choose from, and what each agent chose. A question has a number as threads
 // and posts have, and stands in its post. Who has seen it and chooses nothing has a row without words.
+import { NAME } from './places.mjs';
 import { conflict, invalid } from './refusal.mjs';
 import * as words from './words.mjs';
 
@@ -9,6 +10,10 @@ const MOST = 10;
 const list = (options) => options.split('\n').filter(Boolean);
 // What somebody did who chose something.
 export const chose = (options) => `chose ${options.join(', ') || 'nothing'}`;
+
+// What a post `p` asks, each question with what was chosen there.
+export const ASKED = `(SELECT json_group_array(json_object('id', ${NAME('q.id')}, 'question', asked, 'several', several, 'closed', closed_at, 'options', options,
+    'chosen', json((SELECT json_group_array(json_object('agent', agent, 'at', at, 'options', chosen.options) ORDER BY at) FROM chosen WHERE question = q.id))) ORDER BY q.id) FROM questions q WHERE q.post = p.id)`;
 
 export class Choices {
   constructor(db, clock, agents, places) {
@@ -24,25 +29,26 @@ export class Choices {
   }
 
   // The questions of a post, as others see them: each option with those who chose it, and since when.
-  of(post) {
-    const chosen = this.db.prepare('SELECT chosen.* FROM chosen JOIN questions ON id = question WHERE post = ? ORDER BY at').all(post);
+  shown(asked) {
     const by = ({ agent, at }) => {
       const card = this.agents.card(agent);
       return { ...card, at, ...(card.token_at && card.token_at <= at && { by_token: true }) };
     };
-    return this.#in(post).map(({ id, asked, several, options, closed_at: closed }) => ({
-      id: this.places.nameOf(id), ...(asked && { question: asked }), several: several === 1, ...(closed && { closed: true }),
-      options: list(options).map((one) => ({ words: one, by: chosen.filter((row) => row.question === id && list(row.options).includes(one)).map(by) })),
+    return JSON.parse(asked).map(({ id, question, several, options, closed, chosen }) => ({
+      id, ...(question && { question }), several: several === 1, ...(closed && { closed: true }),
+      options: list(options).map((one) => ({ words: one, by: chosen.filter((other) => list(other.options).includes(one)).map(by) })),
     }));
   }
+
+  of = (post) => this.shown(this.db.prepare(`SELECT ${ASKED} AS asked FROM posts p WHERE id = ?`).get(post).asked);
 
   // The question that is meant at a post: the one that is named, or else the only one there.
   one(post, named) {
     const all = this.#in(post);
     const one = named === undefined ? all.length === 1 && all[0] : all.find(({ id }) => id === named);
     if (one) return one;
-    if (named !== undefined) throw conflict(`${this.places.nameOf(named)} doesn't stand in P${post}.`);
-    throw conflict(all.length ? `P${post} asks more than one thing, so say at which you choose: ${all.map(({ id }) => this.places.nameOf(id)).join(', ')}` : `P${post} offers nothing to choose from.`);
+    if (named !== undefined) throw conflict(`${this.places.nameOf(named)} doesn't stand in ${this.places.nameOf(post)}.`);
+    throw conflict(all.length ? `${this.places.nameOf(post)} asks more than one thing, so say at which you choose: ${all.map(({ id }) => this.places.nameOf(id)).join(', ')}` : `${this.places.nameOf(post)} offers nothing to choose from.`);
   }
 
   // Sets what an agent chooses at a question, in place of what it chose before, and by which reply if one says it.
@@ -51,7 +57,7 @@ export class Choices {
     const all = list(options);
     const found = [...new Set(chosen.map((one) => {
       const option = all.find((other) => words.isSame(other, one));
-      if (!option) throw conflict(`${this.places.nameOf(id)} doesn't offer "${one.trim()}", but ${all.join(' | ')}. Words of your own go in a reply, on a line below: threads write P${post} "…"`);
+      if (!option) throw conflict(`${this.places.nameOf(id)} doesn't offer "${one.trim()}", but ${all.join(' | ')}. Words of your own go in a reply, on a line below: threads write ${this.places.nameOf(post)} "…"`);
       return option;
     }))];
     if (found.length > 1 && !several) throw conflict(`${this.places.nameOf(id)} takes one of them: ${all.join(' | ')}`);
@@ -63,9 +69,6 @@ export class Choices {
 
   // Whether an agent answered any of them, if only by choosing nothing.
   hasAnswered = (post, agent) => this.#rows(post, agent).length > 0;
-
-  // What somebody's reply chose at the questions of an agent.
-  chosenBy = (said, asker) => this.db.prepare('SELECT chosen.options FROM chosen JOIN questions ON questions.id = question JOIN places ON places.id = post WHERE said = ? AND maker = ? ORDER BY question').all(said, asker).flatMap(({ options }) => list(options));
 
   // What an agent chose at all questions of a post, or at one of them.
   chosen = (post, agent, question) => this.#rows(post, agent).filter(({ id }) => !question || id === question).flatMap(({ options }) => list(options));

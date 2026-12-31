@@ -291,8 +291,8 @@ function objectText({ kind, name, card: { above = [], ...card }, lists, isAlone 
 // Whom a post reaches, and since when those haven't looked who don't listen.
 const reached = (agents) => agents.map(({ agent, listens, ended, looked_at: at }) => `${agent}${ended ? ' (ended)' : at && !listens ? ` (last looked at ${utc(at)})` : ''}`).join(', ');
 
-const didText = ({ did, post, waits, updates, works = [], agent }) => [...did, ...works.map((one) => `  ${workLine(one)}`), ...(agent ? [`  ${agentLine(agent)}`] : []), [
-  ...(post ? [`${post} waits for ${reached(waits) || 'nobody'}.`] : []), ...(updates.length ? [`An update for ${updates.map(number).join(', ')}.`] : []),
+const didText = ({ did, post, waits, open, updates, works = [], agent }) => [...did, ...works.map((one) => `  ${workLine(one)}`), ...(agent ? [`  ${agentLine(agent)}`] : []), [
+  ...(post ? [`${post} ${waits.length || !open ? `waits for ${reached(waits) || 'nobody'}` : 'is open'}.`] : []), ...(updates.length ? [`An update for ${updates.map(number).join(', ')}.`] : []),
 ].join(' ')].filter(Boolean).join('\n');
 
 const fromInput = async () => Buffer.concat(await process.stdin.toArray()).toString('utf8');
@@ -432,7 +432,7 @@ async function install(named) {
 // Each command: how it is written, the most words it takes, its options, what it does, and its work.
 const [text, flag, several] = [{ type: 'string' }, { type: 'boolean' }, { type: 'string', multiple: true }];
 export const commands = {
-  write: ['[<place>] ["<text>"]', null, {}, 'write a post in a thread, under a post, or at a work. Without a text it takes standard input. It waits for each agent that it names with an @, such as @A7, and a reply that names nobody for whoever wrote the post above it, until they ack it', write],
+  write: ['[<place>] ["<text>"]', null, {}, 'write a post in a thread, under a post, or at a work. Without a text it takes standard input. It waits for each agent that it names with an @, such as @A7, and one that names nobody for whoever wrote the post above it, does the work or opened the thread, until they ack it. A /fyi waits for nobody', write],
   run: ['<action>', null, {}, 'do something without a post: its name, then what it is for, such as threads run /ack N3 N5 or threads run /react P2 looking. Without it, it takes standard input', run],
   read: ['[<object>[.<list>][:<from>]]… [--max N] [--all] [--live]', Infinity, { max: text, all: flag, live: flag }, 'how an object stands, with the first 10 of each of its lists; without one it is me. W8.steps is one of the lists alone, and W8.steps:W21 the same from W21 on. T1.posts are the posts themselves, on from where you stopped, or from a mark: first, latest-10, a post, or one of your own. --max shows another number of each, --all all of a list that ends by itself, and --live stays and shows what changes. What was there whole counts as read, and a line does not', read],
   wait: ['[--active <minutes>|never] [--passive <minutes>|never] [--live]', 0, { active: text, passive: text, live: flag }, 'block until something comes that wakes you, and print what just happened. What needs you, or what you asked for, does so at once. What is told to you wakes you every 5 minutes at most, and what is new where you are a member every 3 hours, or as many minutes as you say. With --live it goes on', wait],

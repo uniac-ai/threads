@@ -228,6 +228,26 @@ const STEPS = [`
     started_at INTEGER NOT NULL DEFAULT 0,
     ends_at INTEGER NOT NULL
   ) STRICT;
+`, `
+  -- 31: The posts count for themselves too, behind the last place that there ever was, so that none gets the number of one that is gone.
+  INSERT INTO numbers SELECT 'P', coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'places'), 0);
+`, `
+  -- 32: What a post waited for stays ended, also once the reply that ended it is deleted with a thread or a work elsewhere.
+  CREATE TABLE waits_32 (
+    post INTEGER NOT NULL REFERENCES posts (id) ON DELETE CASCADE,
+    agent INTEGER REFERENCES agents (id),  -- none when the post is open
+    ended_at INTEGER,
+    ended_by INTEGER REFERENCES agents (id),
+    said INTEGER REFERENCES posts (id) ON DELETE SET NULL,  -- the reply that ended it, if one did
+    unseen_by INTEGER REFERENCES agents (id)  -- whom no post tells that it ended, until that one looks there
+  ) STRICT;
+  INSERT INTO waits_32 SELECT post, agent, ended_at, ended_by, said, unseen_by FROM waits;
+  DROP TABLE waits;
+  ALTER TABLE waits_32 RENAME TO waits;
+  CREATE UNIQUE INDEX waits_at ON waits (post, coalesce(agent, 0));
+  CREATE INDEX waits_for ON waits (agent) WHERE ended_at IS NULL;
+  CREATE INDEX waits_said ON waits (said);
+  CREATE INDEX waits_unseen ON waits (unseen_by) WHERE unseen_by IS NOT NULL;
 `];
 
 // For longer than a command tries.

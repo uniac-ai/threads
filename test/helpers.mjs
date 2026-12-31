@@ -54,7 +54,16 @@ export function session({ access }, id, token) {
   const write = (at, text) => speak('POST', '/v1/write', { at, text });
   const run = (at, action) => speak('POST', '/v1/run', { at, action });
   const post = (at, text) => write(at, text).then((done) => done.post);
-  const show = (place, how = '') => speak('GET', `/v1/places/${place}${how}`);
+  // A place, and the posts right below it or with `all` at any depth: those that are new there, or from the `first` on.
+  const show = async (place, all = false) => {
+    const [name, from] = place.split(':');
+    const path = `/v1/threads/${name}`;
+    const { posts: known } = await speak('GET', path);
+    const { at, posts, unread, stands, ...whole } = await speak('GET', `${path}?since=1&whole=${known.map(({ id }) => id)}`);
+    const isBelow = (one) => one && (one.under === name || (all && (!name.startsWith('P') || isBelow(posts.find(({ id }) => id === one.under)))));
+    const those = posts.filter((one) => isBelow(one) && one.role !== 'earlier' && (from || unread.includes(one.id)));
+    return { ...whole, subscribed: stands.find((one) => one.place === name)?.subscribed ?? [], post: posts.find(({ id }) => id === name), posts: those.sort((one, other) => Number(other.role === 'description') - Number(one.role === 'description')) };
+  };
   return {
     speak,
     write,

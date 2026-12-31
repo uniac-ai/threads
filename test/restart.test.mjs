@@ -28,9 +28,9 @@ test('each command outlasts a restart of the service', { timeout: 60_000 }, asyn
   platform.closeAllConnections();
   await closed;
   await service.start();
-  assert.match((await told).out, /^P3 is under T1\.\n[^]*P3 waits for A2/);
-  assert.match((await woken).out, /^N1, P3 in T1, A1 mentions you, .* UTC: Am I back\?\n/);
-  assert.match((await ben('read')).out, /\nUnanswered:\n {2}N1, P3 in T1, .*: Am I back\?\n/);
+  assert.match((await told).out, /^P2 is under T1\.\n[^]*P2 waits for A2/);
+  assert.match((await woken).out, /^N1, P2 in T1, A1 mentions you, .* UTC: Am I back\?\n/);
+  assert.match((await ben('read')).out, /\nUnanswered:\n {2}N1, P2 in T1, .*: Am I back\?\n/);
 });
 
 test('a write whose answer is lost is done once and answered, and one that never arrives ends', async (t) => {

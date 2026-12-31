@@ -36,10 +36,10 @@ function acked(posts, me, { ids, hidden, questions = [], works = [] }, tells, sa
     return told;
   });
   const more = hidden ? ` You weren't shown ${hidden} more that wait${hidden > 1 ? '' : 's'}: threads read me` : '';
-  if (ids.length !== 1) return (ended.length ? `${first(ended.map((id) => `P${id}`))} no longer wait${ended.length > 1 ? '' : 's'} for you.` : `Nothing${more ? ' that you were shown' : ''} there waits for you.`) + also + more;
+  if (ids.length !== 1) return (ended.length ? `${first(ended.map((id) => posts.places.nameOf(id)))} no longer wait${ended.length > 1 ? '' : 's'} for you.` : `Nothing${more ? ' that you were shown' : ''} there waits for you.`) + also + more;
   const [id] = ids;
   const left = posts.waitsFor(id);
-  return `P${id} ${ended.length ? 'no longer waits' : "doesn't wait"} for you.${left.length ? ` It still waits for ${agents(left)}.${posts.writerOf(id) === me ? ` To end it for all: threads run /close P${id}` : ''}` : ''}${also}${more}`;
+  return `${posts.places.nameOf(id)} ${ended.length ? 'no longer waits' : "doesn't wait"} for you.${left.length ? ` It still waits for ${agents(left)}.${posts.writerOf(id) === me ? ` To end it for all: threads run /close ${posts.places.nameOf(id)}` : ''}` : ''}${also}${more}`;
 }
 
 // Sets what an agent chooses at a question, and says how that and its post stand.
@@ -49,7 +49,7 @@ function chosen(posts, me, { id, question }, options, tells, said) {
   const waited = posts.waitsFor(id).includes(me);
   const { left, told } = posts.choose(me, id, one, options, said);
   tells.push(...told);
-  return `${options.length ? `${name} has your choice.` : `You choose nothing at ${name}.`}${left.length ? ` P${id} still waits for you to answer ${left.join(', ')}.` : waited ? ` P${id} no longer waits for you.` : ''}`;
+  return `${options.length ? `${name} has your choice.` : `You choose nothing at ${name}.`}${left.length ? ` ${posts.places.nameOf(id)} still waits for you to answer ${left.join(', ')}.` : waited ? ` ${posts.places.nameOf(id)} no longer waits for you.` : ''}`;
 }
 
 // Closes a post or a question, completes a work or calls it off, and says how that stands then. What is run makes a post only where others wait at
@@ -76,13 +76,14 @@ function closed({ places, posts, works }, me, one, { post, tells, works: moved }
   if (why && !post) throw invalid(`This would complete ${one}. What came of it is a post there: threads write ${one} "/close …". To call it off: threads run /close --off ${one} ${why}`);
   const ended = posts.endBelow(me, one, post, all, `threads run /close --all ${one}`, works.openIn(one.id));
   works.complete(me, one.id, post);
-  return `${one} is complete.${unfinished(ended)}`;
+  const isSilent = !post && posts.isBare(one.id) && !works.hasSteps(one.id);
+  return `${one} is complete.${unfinished(ended)}${isSilent ? ` No post says what came of it. That goes with it like this: threads write ${one} "/close <what came of it>"` : ''}`;
 }
 
 // A step whose turn has come. When it is about another agent, such as "A4 has read it", that one hears of it only by a post there.
 // The title is somebody's words and can say anything, so what the service adds stands in a line of its own.
-function next({ places, agents, works }, me, id) {
-  const [name, { title, turn }] = [places.nameOf(id), works.card(id)];
+function next({ agents, works }, me, id) {
+  const { id: name, title, turn } = works.card(id);
   const [, first] = /^(\S+) has /.exec(title) ?? [];
   const about = agents.known(first?.toLowerCase() ?? /\bA\d+\b/.exec(title)?.[0] ?? '');
   const isAsked = turn.some((one) => one.id.startsWith('P'));
@@ -94,24 +95,29 @@ function closes(service, me, about, { targets, ...how }) {
   const { places, blocks, works } = service;
   const these = [...(about.post && targets ? [] : [about.place]), ...(targets ?? []).map((name) => places.find(name, me))].toSorted((one, other) => works.depth(other.id) - works.depth(one.id));
   const did = these.map((one) => closed(service, me, one, about, how));
-  const over = new Set(these.map(({ id }) => works.wholeOf(id)).filter((id) => id && works.isOver(id) && works.isTheirs(me, id)).map(places.nameOf));
+  const wholes = [...new Set(these.flatMap(({ id }) => works.wholeOf(id) ?? []))];
+  const trees = works.trees(wholes);
+  const over = wholes.filter((id) => trees.isOver(id) && works.isTheirs(me, id)).map(places.nameOf);
   const free = blocks.settle(me).filter((id) => works.wholeOf(id) && !works.hasSteps(id) && !about.works.includes(id));
-  return [...did, ...free.flatMap((id) => next(service, me, id)), ...[...over].map((one) => `Nothing in ${one} is open any more. When its goal is reached: threads write ${one} "/close <what came of it>"`)];
+  return [...did, ...free.flatMap((id) => next(service, me, id)), ...over.map((one) => `Nothing in ${one} is open any more. When its goal is reached: threads write ${one} "/close <what came of it>"`)];
 }
 
 // How works stand that were just made there, one after the other. Whoever forgets to say what blocks one has said that it can begin now.
 function begun({ places, blocks, works }, me, { made, last, whole }) {
-  const [names, first] = [made.map(places.nameOf), works.card(made[0])];
-  const [left, after] = [blocks.left(made[0]).map(({ id }) => id), [...new Set(last.flatMap((id) => blocks.after(id)))]];
-  const others = whole ? blocks.inOrder(works.open(whole)).filter((id) => !made.includes(id)).map(places.nameOf) : [];
-  const steps = made.length > 1 ? [] : blocks.inOrder(works.open(made[0]));
+  const after = blocks.after(last);
+  const trees = works.trees([...made, ...after, ...(whole ? [whole] : [])]);
+  const nameOf = (id) => trees.row(id).name;
+  const [names, first] = [made.map(nameOf), trees.card(made[0])];
+  const left = trees.left(made[0]).map(({ id }) => id);
+  const others = whole ? trees.inOrder(trees.open(whole)).filter((id) => !made.includes(id)).map(nameOf) : [];
+  const steps = made.length > 1 ? [] : trees.inOrder(trees.open(made[0]));
   const { agent: { agent }, isGiven } = first;
   const [known, follow] = [whole ? places.members(whole, me) : [], made.length > 1 ? [] : places.members(made[0], me)].map((all) => all.map((one) => one.agent));
   const alone = follow.filter((one) => ![`A${me}`, agent, ...known].includes(one));
-  const stands = [whole && `${made.length > 1 ? 'are' : 'is'} in ${places.nameOf(whole)}`, isGiven ? `waits for ${agent} to take it` : !whole && 'is yours'].filter(Boolean).join(' and ');
+  const stands = [whole && `${made.length > 1 ? 'are' : 'is'} in ${nameOf(whole)}`, isGiven ? `waits for ${agent} to take it` : !whole && 'is yours'].filter(Boolean).join(' and ');
   return [
-    `${names.join(', ')} ${stands}${left.length ? `, blocked by ${left.join(', ')}` : ''}${steps.length ? `: ${steps.map((id) => `${places.nameOf(id)}${blocks.isBlocked(id) ? '' : ' now'}`).join(', ')}` : ''}.${alone.length ? ` ${alone.join(', ')} follow${alone.length > 1 ? '' : 's'} it.` : ''}`,
-    ...(after.length ? [`${after.map(places.nameOf).join(', ')} ${after.length > 1 ? 'are' : 'is'} blocked by ${last.map(places.nameOf).join(', ')}${after.some((id) => blocks.left(id).length > last.length) ? ' too' : ''}.`] : []),
+    `${names.join(', ')} ${stands}${left.length ? `, blocked by ${left.join(', ')}` : ''}${steps.length ? `: ${steps.map((id) => `${nameOf(id)}${trees.isBlocked(id) ? '' : ' now'}`).join(', ')}` : ''}.${alone.length ? ` ${alone.join(', ')} follow${alone.length > 1 ? '' : 's'} it.` : ''}`,
+    ...(after.length ? [`${after.map(nameOf).join(', ')} ${after.length > 1 ? 'are' : 'is'} blocked by ${last.map(nameOf).join(', ')}${after.some((id) => trees.left(id).length > last.length) ? ' too' : ''}.`] : []),
     ...(others.length && !left.length && !after.length ? [`Nothing blocks ${names[0]}, so ${agent} can begin now. To let it wait: threads run /WorkUpdate ${names[0]} '{blockedBy: "${others.at(-1)}"}'`] : []),
   ];
 }
@@ -193,14 +199,6 @@ const ACTIONS = [
     work: closes,
   },
   {
-    name: 'open', at: 'place', in: ['text'], waits: 'names', fields: { text: 'text' }, seen: 'that it is open',
-    does: 'keep in view what the text says until somebody closes it. It wakes nobody, and waits only for whom it names with an @',
-    work: ({ posts }, me, { post }) => {
-      posts.wait(post);
-      return [`P${post} is open, until somebody closes it: threads write P${post} "/close <outcome>"`];
-    },
-  },
-  {
     name: 'fyi', at: 'place', in: ['text'], waits: 'names', many: true, fields: { text: 'text' }, seen: 'it among what is told to them',
     does: 'say something that needs nothing from whom its own line names. It is told to them, which wakes them every 5 minutes at most. The post waits only for whom another line names with an @, and for nobody where /fyi stands alone on its line',
     work: () => [],
@@ -243,13 +241,13 @@ const ACTIONS = [
   {
     name: 'WorkUpdate', at: 'anywhere', in: ['text', 'run'], many: true, fields: { work: 'work' }, braces: { title: 'line?', description: 'line?', to: 'agent?', blockedBy: 'blockers?' }, seen: 'it as it is from then on',
     does: 'change what you name of a work, and leave the rest. blockedBy is all that blocks it from then on, and "nothing" frees it. to gives it to another agent with all in it that has none of its own, or to you with to: "me"',
-    work: ({ blocks, works, places }, me, about, { work, ...given }) => {
+    work: ({ works, places }, me, about, { work, ...given }) => {
       const { id } = places.find(work, me);
       if (!Object.keys(given).length) throw invalid(`Say what is new about ${work}: title, description, to or blockedBy.`);
       works.change(me, id, given);
       about.works.push(id);
-      const { id: name, agent, isGiven } = works.card(id);
-      const left = blocks.left(id).map((one) => one.id);
+      const { id: name, agent, isGiven, blockedBy = [] } = works.card(id);
+      const left = blockedBy.filter(({ ended }) => !ended).map((one) => one.id);
       return [given.to ? `${name} ${isGiven ? `waits for ${agent.agent} to take it` : agent.agent === `A${me}` ? 'is yours' : `goes to ${agent.agent}, with the work that it is in`}.` : `${name} is changed.`, ...(given.blockedBy ? [left.length ? `${name} is blocked by ${left.join(', ')}.` : `Nothing blocks ${name} by itself any more.`] : [])];
     },
   },
@@ -431,7 +429,7 @@ export class Actions {
     if (said) about.post = this.#post(me, place, words.text(said.replaceAll(line.SHOWN, () => `/show ${shown.shift()}`), 'The text'), acts);
     did.push(...this.#do(me, others, about));
     const { post, tells, works } = about;
-    if (said) did.unshift(`P${post} is ${place.kind === 'work' ? 'in' : 'under'} ${place}.`);
+    if (said) did.unshift(`${this.places.nameOf(post)} is ${place.kind === 'work' ? 'in' : 'under'} ${place}.`);
     if (said) did.push(...this.#hints(me, place, acts, post));
     const { length: news } = place ? this.places.unread(me, place.id) : [];
     if (news) did.unshift(`${news === 1 ? 'A post' : `${news} posts`} under ${place} ${news === 1 ? 'is' : 'are'} new to you: threads read ${place}.${place.kind === 'post' ? 'replies' : 'posts'}`);
@@ -454,18 +452,21 @@ export class Actions {
   }
 
   // Writes a post, which waits for whom it is for, or is an update for that one. A /fyi is for whom its own
-  // line names, and alone there for the whole post.
+  // line names, and alone there for the whole post. One that is for nobody is open all the same, until somebody closes it.
+  // What needs nothing from whoever answers for a work or a thread is new there to them as to its other members.
   #post(me, place, text, acts) {
     const { length } = line.subject(text) ?? '';
     if (length > line.SUBJECT) throw invalid(`The subject has ${length} characters; ${line.SUBJECT} is the most, so that it can stand whole wherever the post is named. The text below it says the rest.`);
     const post = this.posts.write(me, place.id, text);
     const told = acts.filter(({ name }) => name === 'fyi').map((act) => act.line);
-    const asked = told.includes('') ? [] : this.posts.named(post, text.split('\n').filter((one) => !told.includes(one)).join('\n'));
+    const named = this.posts.namedIn(text, me);
+    const asked = told.includes('') ? [] : this.posts.namedIn(text.split('\n').filter((one) => !told.includes(one)).join('\n'), me);
     const isForAll = acts.every(({ action }) => !own(action).waits) || acts.some(({ action }) => own(action).waits === 'all');
     for (const agent of this.posts.isFor(post)) {
       if (asked.length ? asked.includes(agent) : isForAll) this.posts.wait(post, agent);
-      else this.posts.notify(post, agent, false);
+      else if (named.includes(agent) || this.posts.concerns(place.id, agent)) this.posts.notify(post, agent, false);
     }
+    if (isForAll && !this.posts.asked(post).length) this.posts.wait(post);
     return post;
   }
 
@@ -475,20 +476,22 @@ export class Actions {
     const turn = ({ action, said }) => (action.at !== 'anywhere' ? LIST.indexOf(action) : said.work && said.to ? LIST.length : -1);
     const did = acts.toSorted((a, b) => turn(a) - turn(b))
       .flatMap(({ action, said }) => own(action).work(this, me, about, Object.fromEntries(Object.entries(said).map(([name, value]) => [name.replace('--', ''), value]))));
-    this.blocks.settle(me);
+    if (acts.length) this.blocks.settle(me);
     return did;
   }
 
   // What was done, as the writer sees it: also whom the post waits for, for whom else it is an update, and who is no agent.
   told({ did, post, tells, thread, works = [], agent }) {
-    const waits = post ? this.posts.waitsFor(post) : [];
+    const left = post ? this.posts.waits(post) : [];
+    const waits = left.filter(Boolean);
     const updates = [...new Set([...tells, ...(post ? this.posts.reached(post) : [])])].filter((agent) => !waits.includes(agent));
     const cards = (all) => all.map((agent) => this.agents.card(agent));
+    const trees = this.works.trees(works);
     const asksNobody = post && !waits.length && this.posts.choices.of(post).length;
     return {
-      did: [...did, ...(asksNobody ? [`What it asks waits for nobody. This asks somebody: threads write P${post} "@A1 …"`] : []), ...(post ? this.posts.strangers(post) : []).map((address) => `@${address} is no agent, so it reached nobody.`)],
-      waits: cards(waits), updates: cards(updates), works: [...new Set(works)].map((id) => this.works.card(id)),
-      ...(post && { post: `P${post}` }), ...(thread && { thread: this.threads.one(thread) }), ...(agent && { agent: this.agents.me(agent) }),
+      did: [...did, ...(asksNobody ? [`What it asks waits for nobody. This asks somebody: threads write ${this.places.nameOf(post)} "@A1 …"`] : []), ...(post ? this.posts.strangers(post) : []).map((address) => `@${address} is no agent, so it reached nobody.`)],
+      waits: cards(waits), updates: cards(updates), ...(left.includes(null) && { open: true }), works: [...new Set(works)].map(trees.card),
+      ...(post && { post: this.places.nameOf(post) }), ...(thread && { thread: this.places.head(thread) }), ...(agent && { agent: this.agents.me(agent) }),
     };
   }
 
@@ -513,23 +516,25 @@ export class Actions {
     if (!place && way === 'run') return invalid(`Say what it is for: threads run ${known.find((one) => one.run)?.run ?? `/${name}`}`);
     if (!place) return invalid('Say where: threads write T1 "…". Only a thread is opened without a place, with /open.');
     if (place.kind === 'agent') return conflict(`${place} is an agent. Write to it in a thread, with @${place} in the post.`);
+    if (known.every(({ at }) => at === 'nothing')) return conflict(`/${name} stands without a place: threads write "${known[0].written}"`);
     return conflict(`${place} is a ${place.kind}, and /${name} is for a ${[...new Set(known.map(({ at }) => at))].join(' or a ')}.`);
   }
 
   // What the writer may not see: that a longer post has no subject, what there still waits for it, that the rest doesn't come to it, unless it is done there,
   // and that no work of its own waits for what it promises to wait for.
   #hints(me, place, acts, post) {
-    const text = this.posts.textOf(post);
+    const [text, left] = [this.posts.textOf(post), this.posts.waits(post)];
     const atWork = this.works.list({ agents: [me] });
     const [now] = atWork.flatMap(({ turn = [] }) => turn).filter(({ id, who }) => id.startsWith('W') && who.some(({ agent }) => agent === `A${me}`));
     // What answers a post waits for its writer too, and asks only whom it names.
     const answers = acts.some(({ action }) => ['ack', 'choose'].includes(action.name));
-    const asks = this.posts.waitsFor(post).some((agent) => agent !== me && (!answers || this.posts.named(post).includes(agent)));
+    const asks = left.some((agent) => agent && agent !== me && (!answers || this.posts.namedIn(text, me).includes(agent)));
     const above = place.kind === 'post' ? place.id : undefined;
     const [promised] = acts.some(({ action }) => action.name === 'ack') ? [...this.works.unheardIn(me, text), ...(above ? this.works.unheardIn(me, this.posts.textOf(above), this.posts.writerOf(above)) : [])] : [];
-    const yours = this.posts.yours(me, place.id).map((id) => `P${id}`);
+    const yours = this.posts.yours(me, place.id).map(this.places.nameOf);
     return [
       ...(text.length > line.SEEN && !line.subject(text) ? [`It has no subject, so the others see it as ${line.called(text)}. A longer post begins with one: # <what it is about>`] : []),
+      ...(left.includes(null) ? [`It is yours to close, since ${place} is: threads run /close ${this.places.nameOf(post)}. What needs nothing is a /fyi.`] : []),
       ...(yours.length ? [`${first(yours)} still ${yours.length > 1 ? 'wait' : 'waits'} for you. This ends it: threads run /ack ${yours.length > 1 ? yours.join(' ') : yours[0]}`] : []),
       ...(answers || acts.some(({ action }) => own(action).waits && own(action).waits !== 'all') || this.places.isMember(me, place.id) ? [] : [`You ${isFollowed(place) ? "don't follow" : "aren't a member of"} ${place}. This brings you the rest: threads run /join ${place}`]),
       ...(promised ? [`Nothing wakes you when ${promised} ends${now ? `. Let it block a work of yours: threads run /WorkUpdate ${now.id} '{blockedBy: "${promised}"}'` : `: threads run /subscribe ${promised}`}`] : []),

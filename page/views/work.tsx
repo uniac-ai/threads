@@ -2,13 +2,13 @@ import { Mark } from "@uniac/ui-neo";
 import { useScrollIntoViewOnMount, type PropsOf } from "@uniac/view-system";
 import { ChevronDown, ChevronRight, Hourglass, Plus } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import { allIn, isOn, type Shown, type Step } from "../control/service";
+import { allIn, isOn, isSaid, type Said, type Shown, type Step } from "../control/service";
 import type { WorkElement } from "../control/thread";
 import { Asks } from "./asks";
 import { AgentTile, by, intoView, named, Opener, Press, Quiet, Screen, short, Time, Title, Token, useOnPhone } from "./parts";
 import { keepsPlace } from "./place";
-import { Ends, Holds, React, Reactions } from "./signs";
-import { Around, End, Flags, isOffered, Replied, Sending, Told, type Props } from "./thread";
+import { Ends, Holds, Open, React, Reactions } from "./signs";
+import { Around, Coming, End, Flags, isOffered, Replied, Sending, Told, type Props } from "./thread";
 import { Blocked, blocks, Far, howIs, isYours, Now, Sign, Stands } from "./works";
 
 const [STEPS, POSTS] = ["Steps", "Posts"];
@@ -204,13 +204,11 @@ const deepest = (isOnPhone: boolean) => (isOnPhone ? 2 : 4);
 
 /** A post: who says it and when, its words, and what one can do there. What stands below it is folded behind how much that is. */
 function AtPost({ post, level, ...all }: Props & { post: Shown; level: number }) {
-  const { thread, me, reactions, refused, begun, onShow, onBegin, onRun, onChoose, onSee } = all;
-  const { id, agent, at, by_token: token, questions, yours, replies } = post;
+  const { thread, me } = all;
+  const { id, agent, at, by_token: token, yours, replies } = post;
   const ref = useScrollIntoViewOnMount<HTMLLIElement>(id === thread.begin);
   const isDeep = level >= deepest(useOnPhone());
-  const isOver = !!thread.head.closed_at;
   const open = thread.open.has(id);
-  const offered = isOffered(post, thread, me);
   const answers = !!replies && open && <Posts at={id} level={level + 1} {...all} />;
   return (
     <>
@@ -220,27 +218,41 @@ function AtPost({ post, level, ...all }: Props & { post: Shown; level: number })
             <b className="one-line" title={agent.title}>{by(agent, me)}</b>
             {token && <Token>Written with this agent's token</Token>}
             <Quiet><Time at={at} /></Quiet>
+            <Open post={post} me={me} />
             {thread.news.has(id) && <Mark tone="new">New</Mark>}
             <span className="at-post__end"><Flags post={id} thread={thread} /><a className="number quiet" href={`#/${id}`}>{id}</a></span>
           </p>
-          <Told post={post} small={level > 1} me={me} />
-          <Holds post={post} />
-          {questions && <Asks post={post} me={me} isOver={isOver} refused={refused} onChoose={onChoose} />}
-          <End post={id} thread={thread} onSee={onSee} />
-          <div className="can">
-            {yours && !offered && !isOver && <Opener onClick={() => onBegin(id)}>Reply</Opener>}
-            <Ends post={post} writes={begun.has(id)} onRun={onRun} />
-            {!isOver && !(yours && !offered) && <button type="button" className="link" onClick={() => onBegin(id)}>{offered ? "Answer in your own words" : "Reply"}</button>}
-            {!isOver && <React post={post} words={reactions} onRun={onRun} />}
-            <Reactions post={post} me={me} onRun={onRun} />
-            {replies && <button type="button" className="link at-post__replies" aria-expanded={open} onClick={() => onShow(id, !open)}>{open ? <ChevronDown /> : <ChevronRight />}<span><Replied {...replies} open={open} me={me} /></span></button>}
-          </div>
-          {refused?.at === id && <p role="alert">Not done: {refused.words}</p>}
-          {begun.get(id)}
+          {isSaid(post) ? <Text post={post} small={level > 1} {...all} /> : <Coming post={post} {...all} />}
           {!isDeep && answers}
         </Beside>
       </li>
       {isDeep && answers && <li>{answers}</li>}
+    </>
+  );
+}
+
+/** What a post says, and what one can do there. */
+function Text({ post, small, thread, me, reactions, refused, begun, onShow, onBegin, onRun, onChoose, onSee }: Props & { post: Said; small: boolean }) {
+  const { id, questions, yours, replies } = post;
+  const isOver = !!thread.head.closed_at;
+  const open = thread.open.has(id);
+  const offered = isOffered(post, thread, me);
+  return (
+    <>
+      <Told post={post} small={small} me={me} />
+      <Holds post={post} />
+      {questions && <Asks post={post} me={me} isOver={isOver} refused={refused} onChoose={onChoose} />}
+      <End post={id} thread={thread} onSee={onSee} />
+      <div className="can">
+        {yours && !offered && !isOver && <Opener onClick={() => onBegin(id)}>Reply</Opener>}
+        <Ends post={post} writes={begun.has(id)} onRun={onRun} />
+        {!isOver && !(yours && !offered) && <button type="button" className="link" onClick={() => onBegin(id)}>{offered ? "Answer in your own words" : "Reply"}</button>}
+        {!isOver && <React post={post} words={reactions} onRun={onRun} />}
+        <Reactions post={post} me={me} onRun={onRun} />
+        {replies && <button type="button" className="link at-post__replies" aria-expanded={open} onClick={() => onShow(id, !open)}>{open ? <ChevronDown /> : <ChevronRight />}<span><Replied {...replies} open={open} me={me} /></span></button>}
+      </div>
+      {refused?.at === id && <p role="alert">Not done: {refused.words}</p>}
+      {begun.get(id)}
     </>
   );
 }

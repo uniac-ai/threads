@@ -54,7 +54,7 @@ export function WritingView({ draft, onChange, actions, idle, names, items, read
         actions={actions.map((action) => ({ name: action.name, label: titled(action.name), help: briefly(action), fields: fieldsOf(action.fields.filter((one) => (!isElsewhere(action, one) && !isGiven(one)) || draft.acts.some(({ fields }) => fields[one.field])), offers), unlisted: idle.includes(action.name) || ELSEWHERE.includes(action.name), ...(action.stays && { stays: works }), ...(action.alone && { alone: { text: action.fields.some(({ kind }) => kind === "text") } }) }))}
         names={agents}
         label={text ? titled(text.field) : own}
-        placeholder={text ? titled(text.field) : phone ? "Write, or / for an action" : `Write ${isReply ? "a reply" : "an update"}, / for an action, @ for an agent`}
+        placeholder={text ? titled(text.field) : phone ? "Write, or / for an action" : `Write ${isReply ? "a reply" : "a post"}, /fyi when it needs nothing, @ for an agent`}
         note={<><strong className="unkept" role="status">{unkept && `Not kept while it holds ${unkept}. `}</strong>{last && (phone ? `${briefly(last)}. ` : `${last.does.charAt(0).toUpperCase() + last.does.slice(1)}. Others see ${last.seen}. `)}{calls && "Ack ends the waiting for you. The reply waits for an answer, unless it says /fyi. "}</>}
       >
         {onCancel && <Press variant="ghost" onClick={onCancel}>Cancel</Press>}

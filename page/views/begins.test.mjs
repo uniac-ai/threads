@@ -13,9 +13,10 @@ test('a thread begins with what it is about now, and with what is not answered t
     { id: 'P1', under: 'T1', at, agent: ada, text: 'The old plan.', role: 'earlier' }, { id: 'P2', under: 'T1', at, agent: ben, text: '# May it?', waits: [{ who: ada, ended_at: null }], yours: true },
     { id: 'P3', under: 'T1', at, agent: ben, text: 'The new plan.', role: 'description' }, { id: 'P4', under: 'P1', at, agent: ben, text: 'Why not sooner?' },
   ];
+  for (const post of posts) Object.assign(post, { opens: post.text.replace('# ', ''), size: post.text.length });
   const all = new Map(posts.map((post) => [post.id, post]));
   const shown = text(thread({
-    thread: { head: { id: 'T1', title: 'A thread', opener: ada, opened_at: at, closed_at: null, references: [] }, members: [], standsAt: () => ({ member: true, subscribed: [] }), unfinished: ['P2'], marks: [], posts: all, under: Map.groupBy(posts, (post) => post.under), news: new Set(), unread: new Set(), calls: new Set(), open: new Set(['P1']), timeline: [['open', 'P1'], ['post', 'P2'], ['describe', 'P3']].map(([did, post]) => ({ did, post, at, agent: all.get(post).agent })) },
+    thread: { head: { id: 'T1', title: 'A thread', opener: ada, opened_at: at, closed_at: null, references: [] }, members: [], standsAt: () => ({ member: true, subscribed: [] }), marks: [], posts: all, under: Map.groupBy(posts, (post) => post.under), news: new Set(), unread: new Set(), calls: new Set(), open: new Set(['P1']) },
     descriptions: [all.get('P3'), all.get('P1')], sending: [], failed: null, me: ada, begun: new Map(), act: () => null, reactions: [], refused: null, line: [], went: null, isPinned: false,
   }));
   // What held before stands where it was said, with what was answered there, and what holds now only above.

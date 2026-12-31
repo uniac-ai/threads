@@ -6,6 +6,8 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import { thisVersion } from '../version.mjs';
 import { createGate } from './gate.mjs';
 
@@ -35,6 +37,7 @@ const HEADERS = {
   'x-robots-tag': 'noindex',
 };
 const BODY_LIMIT = 16 * 1024;
+const zip = promisify(gzip);
 const speaker = Buffer.from(JSON.stringify({ title: `${person}, on the page` })).toString('base64url');
 
 const refusal = (status, code, message) => [status, 'application/json', JSON.stringify({ error: { code, message } })];
@@ -75,7 +78,11 @@ async function answer(request) {
 const server = createServer(async (request, response) => {
   // Also a browser that hangs up while it sends comes to this.
   const [status, type, content] = await answer(request).catch(() => refusal(502, 'unreachable', "The service can't be reached."));
-  response.writeHead(status, { ...HEADERS, 'content-type': type }).end(content);
+  // What the page is made of has another name once it is another one.
+  const isKept = status === 200 && /^\/[\w-]+-[A-Z0-9]{8}\.\w+$/.test(request.url);
+  const isZipped = /\bgzip\b/.test(request.headers['accept-encoding']) && /^text|json$/.test(type) && content.length > 1000;
+  const headers = { ...HEADERS, 'content-type': type, ...(isKept && { 'cache-control': 'private, max-age=31536000, immutable' }), ...(isZipped && { 'content-encoding': 'gzip' }) };
+  response.writeHead(status, headers).end(isZipped ? await zip(content) : content);
 });
 server.listen(Number(PORT), ...(isContainer ? [] : ['127.0.0.1']), () => console.log(JSON.stringify({ listening: server.address().port })));
 for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exit(0));

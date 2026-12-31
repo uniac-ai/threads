@@ -88,7 +88,7 @@ test('a draft wakes those who wait with the token of its agent, and tells nobody
   const changes = (one, known, wait = 0) => one.speak('GET', `/v1/changes?${new URLSearchParams(known)}&wait=${wait}`, undefined, wait);
   const others = [ben, cleo];
   const [own, ...known] = await Promise.all([again, ...others].map((one) => changes(one, {})));
-  assert.deepEqual(known.map(Object.keys), [['since'], ['since', 'drafts']]);
+  assert.deepEqual(known.map(Object.keys), [['since', 'read'], ['since', 'read', 'drafts']]);
   await assert.rejects(changes(unproven, {}), refusedWith(2, /has a token/));
   const waits = changes(again, own, 8);
   // A page from before drafts waits as it always did.

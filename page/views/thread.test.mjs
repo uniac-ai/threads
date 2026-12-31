@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { opening } from '../../service/line.mjs';
 import { bundle } from './bundle.mjs';
 
 const load = await bundle(`import { renderToStaticMarkup } from 'react-dom/server'; import { ThreadView } from './thread'; import { WorkView } from './work';
@@ -7,12 +8,20 @@ const load = await bundle(`import { renderToStaticMarkup } from 'react-dom/serve
 const agent = { agent: 'A1', name: 'ada', title: 'Ada' };
 
 /** A thread with these posts as the page shows it, with the replies under the open ones. */
-function shows(posts, open = [], { calls = [], its = {}, ...more } = {}) {
+function shows(given, open = [], { calls = [], its = {}, ...more } = {}) {
+  const posts = given.map((post) => ({ opens: opening(post.text ?? ''), size: post.text?.length, ...post }));
   const [{ at }] = posts;
   const under = Map.groupBy(posts, (post) => post.under);
-  const thread = { head: { id: 'T1', title: 'A thread', opener: agent, opened_at: at, closed_at: more.closed_at ?? null, references: [] }, members: [], standsAt: () => ({ member: true, subscribed: [] }), upFrom: (id) => [id], unfinished: posts.filter(({ item, waits = [] }) => (item && !item.ended_at) || waits.some((one) => !one.ended_at)), marks: [], news: new Set(), unread: new Set(), open: new Set(open), calls: new Set(calls), under, posts: new Map(posts.map((post) => [post.id, post])), timeline: (under.get(its.head?.id ?? 'T1') ?? []).map(({ id, role }) => ({ did: role === 'outcome' ? 'close' : 'post', post: id, at, agent })), ...its };
+  const thread = { head: { id: 'T1', title: 'A thread', opener: agent, opened_at: at, closed_at: more.closed_at ?? null, references: [] }, members: [], standsAt: () => ({ member: true, subscribed: [] }), upFrom: (id) => [id], marks: [], news: new Set(), unread: new Set(), open: new Set(open), calls: new Set(calls), under, posts: new Map(posts.map((post) => [post.id, post])), ...its };
   return load().render({ thread, descriptions: [], sending: [], failed: null, me: undefined, begun: new Map(), act: () => null, reactions: ['looking'], refused: null, isPinned: true, line: [], went: null, closes: new Set(), isTheirs: () => false, giving: null, adding: null, ...more });
 }
+
+test('a post whose words are on their way says whose it is and how it begins, as high as they will be, and offers nothing yet', () => {
+  const shown = (width) => shows([{ id: 'P1', under: 'T1', at: 0, agent, text: undefined, opens: 'The logo …', size: 900, waits: [{ who: agent, ended_at: null }] }, { id: 'P2', under: 'T1', at: 0, agent, text: 'It is live.' }], [], width);
+  const [, first, second] = /P1<([^]*)P2<([^]*)/.exec(shown());
+  assert.match(first, /<p class="coming" style="--lines:10"><span class="one-line">The logo …<\/span><\/p>/);
+  assert.deepEqual([first, second].map((one) => [/>Reply</.test(one), /x-prose/.test(one)]), [[false, false], [true, true]]);
+});
 
 test("a post stands under the reader's own day, and pointing at its time also says it in UTC", (t) => {
   const { TZ } = process.env;
@@ -96,8 +105,8 @@ test('a post says in its own words whom it waits for and what it ends, with one 
   assert.match(says('One?', { waits: [wait(me)], yours: true, settled: false, questions: [{ id: 'C5', several: false, options: [{ words: 'Tonight', by: [] }] }] }), /^One\?\|C5\|<x-choices[^|]*\|Ack\|Answer in your own words$/);
 
   const all = plainly(shows([post('P1', 'T1', '**The logo**\nIt is blurred.', { item: { ended_at: null, ended_by: null } }), post('P2', 'P1', '@A2\n@A9, @A2: Can you?', { waits: [wait(other)] }), post('P3', 'P2', 'Yes.', { role: 'ack' }), post('P4', 'T1', '@A9 And you?', { waits: [wait(me)], yours: true })], ['P1'], { me }));
-  assert.deepEqual([...all.matchAll(/<li( class="unfinished__within")?><a class="line" href="#\/(P\d)"><span class="number">P\d<\/span><span[^>]*>([^<]*)<\/span>(.*?)<\/a>/g)].map(([, within, id, words, waits]) => [id, !!within, words, waits.replace(/<[^>]*>/g, '')]), [['P1', false, 'The logo', ''], ['P2', true, 'Can you?', 'A2'], ['P4', false, 'And you?', 'Waits for you']]);
-  assert.match(all, /<b>ada<\/b> opened this<\/button>[^]*?<span class="open">Open<\/span><span class="said__end">/);
+  assert.deepEqual([...all.matchAll(/<li( class="unfinished__within")?><a class="line" href="#\/(P\d)"><span class="number">P\d<\/span><span[^>]*>([^<]*)<\/span>(.*?)<\/a>/g)].map(([, within, id, words, waits]) => [id, !!within, words, waits.match(/(?<=>)[^<]+/g)?.join('') ?? '']), [['P1', false, 'The logo …', ''], ['P2', true, 'Can you?', 'A2'], ['P4', false, 'And you?', 'Waits for you']]);
+  assert.match(all, /<b>ada<\/b><\/button>[^]*?<span class="open">Open<\/span><span class="said__end">/);
 });
 
 test('a work shows each step with the steps in it, what stands there and what blocks it, and to whoever does it the press that closes one', () => {
@@ -124,6 +133,11 @@ test('a work shows each step with the steps in it, what stands there and what bl
   assert.match(at(mine, 'W10'), /1 of 2/);
   assert.match(at(mine, 'W12'), /Nobody reads paper\./);
   assert.match(at(mine, 'W14'), /Waits for A2 at <b class="number">P22[^]*id="P22"/);
+  // A post says itself how it stands: whom it waits for, or that it is open where nobody else has to answer. So does the step.
+  const [there, own] = [{ id: 'P22', under: 'W14', at: 1, agent, text: 'The paper is late.', item: { ended_at: null, ended_by: null } }, { turn: [{ id: 'P22', in: 'W14', who: [] }] }];
+  const late = shows([there], ['W14', 'W10'], { me: agent, its: { head, work: { ...work, ...own, steps: [{ ...steps[2], ...own, steps: [{ ...letters, ...own }] }] }, members: [agent], upFrom } }).replaceAll('<!-- -->', '');
+  assert.match(at(late, 'W14'), /<b class="number">P22<\/b> is open[^]*id="P22"[^]*<span class="open">Open<\/span>/);
+  assert.match(at(mine, 'W14'), /id="P22"[^]*waits for ben \(A2\)|id="P22"[^]*waits for A2/);
   assert.deepEqual([/Close this step</.test(mine), /Close this step</.test(seen(agent)), /Complete it</.test(mine), /Complete it</.test(seen(agent, { closes: new Set(['W8']) }))], [true, false, false, true]);
   // While a step is shut its row says how much is said and new in all of it, what blocks it, and that something there waits for the person.
   const shut = seen(ben, {}, { unread: new Set(['P22']) }, []);
@@ -172,5 +186,13 @@ test('each line of the digest has one length on the bar, with a piece of its own
   const bar = /class="digest__bar"([^]*?)<\/button>/.exec(shows(posts, [], { line }))[1];
   // Each line is 8 pixels long there. The day has one of its own, so there are eight.
   assert.match(bar, /digest__long" style="height:64px"/);
-  assert.deepEqual([...bar.matchAll(/digest__piece--(\w+)( digest__piece--both)?" style="top:(\d+)px;height:(\d+)px/g)].map(([, what, both, ...where]) => [what, both ? 'and new' : 'alone', ...where].join(' ')), ['others alone 24 8', 'new alone 32 16', 'yours and new 56 8']);
+  assert.deepEqual([...bar.matchAll(/digest__mark--(\w+)( digest__mark--both)?" style="top:(\d+)px;height:(\d+)px/g)].map(([, what, both, ...where]) => [what, both ? 'and new' : 'alone', ...where].join(' ')), ['others alone 24 8', 'new alone 32 16', 'yours and new 56 8']);
+});
+
+test('the steps of a work are pieces of the line beside it, each by how it stands', () => {
+  const step = (id, state) => ({ id, title: id, state, agent, moved_at: 1, moved_by: agent, did: null, ...(['completed', 'off'].includes(state) && { ended_at: 1, ended_by: agent }) });
+  const work = { ...step('W8', 'held'), maker: agent, steps: [step('W1', 'completed'), step('W2', 'off'), step('W3', 'free'), step('W4', 'blocked')], named: [] };
+  const line = ['W8', 'W1', 'W2', 'W3', 'W4'].map((at) => ({ at, depth: 0 }));
+  const bar = /class="digest__bar"([^]*?)<\/button>/.exec(shows([{ id: 'P1', under: 'W8', at: 1, agent, text: 'One.' }], [], { line, me: agent, its: { head: { id: 'W8', title: 'The page', opener: agent, opened_at: 0, closed_at: null, references: [] }, work, members: [] } }))[1];
+  assert.deepEqual([...bar.matchAll(/digest__mark--step digest__mark--([\w-]+)" style="top:(\d+)px/g)].map(([, how, top]) => `${how} ${top}`), ['done 8', 'off 16', 'now 24', 'to-do 32']);
 });

@@ -13,6 +13,10 @@ async function three(t) {
 }
 const nothing = { waiting: [], updates: {} };
 const numbers = (cards) => cards.map(({ agent }) => agent);
+// The posts that one is shown at a place, from a mark on, and those of them that are new.
+const posted = async (one, name, how = '') => (await one.speak('GET', `/v1/objects/${name}${how}`)).lists[0];
+const reads = async (one, name) => (await posted(one, name)).items.map(({ id }) => id);
+const isNewIn = async (one, name) => (await posted(one, name)).items.filter(({ isNew }) => isNew).map(({ id }) => id);
 
 test('a post waits for each agent that it names, until that one acks it; looking and reading leave it', async (t) => {
   const { ada, ben, cleo } = await three(t);
@@ -21,34 +25,34 @@ test('a post waits for each agent that it names, until that one acks it; looking
   const opened = { T1: 'A1 opened this for you, 1' };
   assert.deepEqual([await ben.stands(), await cleo.stands()], [{ ...nothing, updates: opened }, nothing]);
   const { did, post: ask, waits, updates: others } = await ada.write(id, '@A2, @A3 Which day?');
-  assert.deepEqual([did[0], numbers(waits), others], ['P3 is under T1.', ['A2', 'A3'], []]);
+  assert.deepEqual([did[0], numbers(waits), others], ['P2 is under T1.', ['A2', 'A3'], []]);
   assert.deepEqual([await ben.stands(), await cleo.stands()], [{ waiting: ['Which day?'], updates: opened }, { ...nothing, waiting: ['Which day?'] }]);
   await ben.read(id);
   assert.deepEqual(await ben.stands(), { ...nothing, waiting: ['Which day?'] });
   // A reply that names nobody waits for whoever wrote the post above it.
   const back = await ben.write(ask, 'Is Monday fine?');
-  assert.deepEqual([back.did.slice(0, 2), numbers(back.waits), numbers(back.updates)], [['P4 is under P3.', 'P3 still waits for you. This ends it: threads run /ack P3'], ['A1'], ['A3']]);
+  assert.deepEqual([back.did.slice(0, 2), numbers(back.waits), numbers(back.updates)], [['P3 is under P2.', 'P2 still waits for you. This ends it: threads run /ack P2'], ['A1'], ['A3']]);
   assert.deepEqual((await ada.stands()).waiting, ['Is Monday fine?']);
   // One that needs nothing more waits for nobody, and is an update for whoever asked.
-  const answer = await ada.write('P4', '/ack /fyi Yes.');
-  assert.deepEqual([answer.did, answer.waits, numbers(answer.updates)], [['P5 is under P4.', 'P4 no longer waits for you.'], [], ['A2']]);
-  await ben.read(ask, 'P4');
+  const answer = await ada.write('P3', '/ack /fyi Yes.');
+  assert.deepEqual([answer.did, answer.waits, numbers(answer.updates)], [['P4 is under P3.', 'P3 no longer waits for you.'], [], ['A2']]);
+  await ben.read(ask, 'P3');
   const end = await ben.write(ask, 'Monday.\n/fyi\n/ack');
-  assert.deepEqual([end.did, end.waits], [['P6 is under P3.', 'P3 no longer waits for you. It still waits for A3.'], []]);
-  assert.deepEqual([await ben.stands(), await ada.stands()], [nothing, { ...nothing, updates: { P6: 'A2 acked' } }]);
+  assert.deepEqual([end.did, end.waits], [['P5 is under P2.', 'P2 no longer waits for you. It still waits for A3.'], []]);
+  assert.deepEqual([await ben.stands(), await ada.stands()], [nothing, { ...nothing, updates: { P5: 'A2 acked' } }]);
   await ada.read(ask);
   assert.deepEqual(await ada.stands(), nothing);
   // Where nothing waits for one, that is said, and a reply goes in all the same.
-  assert.deepEqual((await ben.run(ask, 'ack')).did, ["P3 doesn't wait for you. It still waits for A3."]);
-  assert.deepEqual([(await ben.write(ask, '/ack /fyi Or Tuesday.')).did[1], (await ben.show(ask)).post.waits.map(({ who, ended_by: by }) => [who.agent, by?.agent])], ["P3 doesn't wait for you. It still waits for A3.", [['A2', 'A2'], ['A3', undefined]]]);
+  assert.deepEqual((await ben.run(ask, 'ack')).did, ["P2 doesn't wait for you. It still waits for A3."]);
+  assert.deepEqual([(await ben.write(ask, '/ack /fyi Or Tuesday.')).did[1], (await ben.show(ask)).post.waits.map(({ who, ended_by: by }) => [who.agent, by?.agent])], ["P2 doesn't wait for you. It still waits for A3.", [['A2', 'A2'], ['A3', undefined]]]);
   assert.deepEqual([(await ben.show(ask)).post.yours, (await cleo.show(ask)).post.yours], [false, true]);
   // Without words its writer is told where it was, until it looks there.
   await cleo.read(ask);
   const { did: silent, waits: nobody, updates: told, post } = await cleo.run(ask, 'ack');
-  assert.deepEqual([silent, nobody, numbers(told), post], [['P3 no longer waits for you.'], [], ['A1'], undefined]);
-  assert.deepEqual([await cleo.stands(), (await ada.stands()).updates, (await ada.speak('GET', `/v1/threads/${id}`)).unread], [nothing, { P3: 'A3 acked', P7: 'A2 replies to you' }, [ask, 'P7']]);
+  assert.deepEqual([silent, nobody, numbers(told), post], [['P2 no longer waits for you.'], [], ['A1'], undefined]);
+  assert.deepEqual([await cleo.stands(), (await ada.stands()).updates, (await ada.speak('GET', `/v1/threads/${id}`)).unread], [nothing, { P2: 'A3 acked', P6: 'A2 replies to you' }, [ask, 'P6']]);
   await ada.speak('POST', '/v1/read', { posts: [ask] });
-  assert.deepEqual((await ada.stands()).updates, { P7: 'A2 replies to you' });
+  assert.deepEqual((await ada.stands()).updates, { P6: 'A2 replies to you' });
   assert.equal((await ada.show(id)).thread.unfinished, 0);
 });
 
@@ -57,10 +61,10 @@ test('whoever wrote a post ends for all what it waits for, and each of them is t
   const id = await ada.open('A2,A3');
   for (const one of [ben, cleo]) await one.read(id);
   const first = await ada.post(id, '@A2 @A3 Look at it.');
-  assert.deepEqual((await ada.run(first, 'ack')).did, ["P3 doesn't wait for you. It still waits for A2, A3. To end it for all: threads run /close P3"]);
-  await assert.rejects(ben.run(first, 'close'), refusedWith(2, /^P3 isn't open\./));
+  assert.deepEqual((await ada.run(first, 'ack')).did, ["P2 doesn't wait for you. It still waits for A2, A3. To end it for all: threads run /close P2"]);
+  await assert.rejects(ben.run(first, 'close'), refusedWith(2, /^P2 isn't open\./));
   const ended = await ada.run(first, 'close');
-  assert.deepEqual([ended.did, numbers(ended.updates)], [['P3 is closed.'], ['A2', 'A3']]);
+  assert.deepEqual([ended.did, numbers(ended.updates)], [['P2 is closed.'], ['A2', 'A3']]);
   assert.deepEqual(await ben.stands(), { ...nothing, updates: { [first]: 'A1 called this off' } });
   await ben.run(first, 'clear');
   assert.deepEqual(await ben.stands(), nothing);
@@ -77,7 +81,7 @@ test('what waits for one is handed on with the reply that ends it, and one names
   const id = await ada.open('A2');
   const ask = await ada.post(id, '@A2 Restart it?');
   const { did, post, waits, updates } = await ben.write(ask, '/ack @A3 This is yours: I have no access.');
-  assert.deepEqual([did[1], numbers(waits), numbers(updates)], ['P3 no longer waits for you.', ['A3'], ['A1']]);
+  assert.deepEqual([did[1], numbers(waits), numbers(updates)], ['P2 no longer waits for you.', ['A3'], ['A1']]);
   assert.deepEqual([(await ben.stands()).waiting, (await cleo.stands()).waiting, await ada.stands()], [[], ['This is yours: I have no access.'], { ...nothing, updates: { [post]: 'A2 acked' } }]);
   // Whoever left its own post isn't waited for by a reply there, unless it is named.
   await ada.run(ask, 'leave');
@@ -93,15 +97,15 @@ test('a reaction stands at a post, one for each agent, and nobody is woken by it
   await ben.read(id);
   const at = async () => (await ada.show(ask)).post.reactions?.map(({ who, word }) => `${who.agent} ${word}`);
   assert.equal(await at(), undefined);
-  assert.deepEqual(await ben.run(ask, 'react looking'), { did: ['P3 has your "looking".'], waits: [], updates: [], works: [] });
+  assert.deepEqual(await ben.run(ask, 'react looking'), { did: ['P2 has your "looking".'], waits: [], updates: [], works: [] });
   await cleo.run(ask, '/react agree');
   assert.deepEqual([await at(), await ada.stands(), (await ben.stands()).waiting], [['A2 looking', 'A3 agree'], nothing, ['Restart it?']]);
   await ben.run(ask, 'react thanks');
   // The same again changes nothing, whether it puts one there or takes it away.
-  for (const [action, did, stands] of [['react agree', 'P3 has your "agree".', ['A2 thanks', 'A3 agree']], ['react --off thanks', 'P3 doesn\'t have your "thanks".', ['A2 thanks', 'A3 agree']], ['react --off agree', 'P3 doesn\'t have your "agree".', ['A2 thanks']], ['react --off agree', 'P3 doesn\'t have your "agree".', ['A2 thanks']]]) {
+  for (const [action, did, stands] of [['react agree', 'P2 has your "agree".', ['A2 thanks', 'A3 agree']], ['react --off thanks', 'P2 doesn\'t have your "thanks".', ['A2 thanks', 'A3 agree']], ['react --off agree', 'P2 doesn\'t have your "agree".', ['A2 thanks']], ['react --off agree', 'P2 doesn\'t have your "agree".', ['A2 thanks']]]) {
     assert.deepEqual([(await cleo.run(ask, action)).did, (await at()).toSorted()], [[did], stands], action);
   }
-  for (const [text, why] of [['react', /^\/react lacks its reaction\. It is written: threads run \/react P3 \[--off\] looking \| agree \| thanks$/], ['react love', /^There is no reaction "love"\. It is written: threads run \/react P3 /], ['react agree now', /^\/react takes no more words\./]]) await assert.rejects(ben.run(ask, text), refusedWith(2, why), text);
+  for (const [text, why] of [['react', /^\/react lacks its reaction\. It is written: threads run \/react P2 \[--off\] looking \| agree \| thanks$/], ['react love', /^There is no reaction "love"\. It is written: threads run \/react P2 /], ['react agree now', /^\/react takes no more words\./]]) await assert.rejects(ben.run(ask, text), refusedWith(2, why), text);
   await assert.rejects(ben.run(id, 'react agree'), refusedWith(2, /^T1 is a thread, and \/react is for a post\.$/));
 });
 
@@ -109,7 +113,7 @@ test('what is written under a post is for its writer, and an update for its memb
   const { ada, ben, cleo } = await three(t);
   const id = await ada.open('A2,A3');
   for (const one of [ben, cleo]) await one.read(id);
-  const first = await ben.post(id, 'I measured it.');
+  const first = await ben.post(id, '/fyi I measured it.');
   assert.deepEqual([await ada.stands(), await cleo.stands()], [{ ...nothing, updates: { [id]: '1' } }, { ...nothing, updates: { [id]: '1' } }]);
   for (const one of [ada, cleo]) await one.read(id);
   const { post: reply, waits, updates, did } = await cleo.write(first, 'How long?');
@@ -122,25 +126,25 @@ test('what is written under a post is for its writer, and an update for its memb
   await cleo.run(deeper, 'ack');
   await cleo.read(reply);
   // Who wrote there is no member, and gets only what is under its own.
-  await ben.post(first, 'An hour.');
+  await ben.post(first, '/fyi An hour.');
   assert.deepEqual([await ada.stands(), await cleo.stands()], [{ ...nothing, updates: { [deeper]: 'A3 acked' } }, nothing]);
   await ada.read(deeper);
   // Everybody can leave, the writer too, and join, and add others.
   await cleo.run(reply, 'leave');
   await ada.run(first, 'join');
-  assert.deepEqual((await ada.run(first, 'add A3, A2')).did, ['A3 is a member of P3 now.']);
-  assert.deepEqual((await ada.run(first, 'add A3')).did, ['They are members of P3 already.']);
+  assert.deepEqual((await ada.run(first, 'add A3, A2')).did, ['A3 is a member of P2 now.']);
+  assert.deepEqual((await ada.run(first, 'add A3')).did, ['They are members of P2 already.']);
   await assert.rejects(ada.run(reply, 'add A1'), refusedWith(2, /run join/));
-  await ada.post(reply, 'Still.');
+  await ada.post(reply, '/fyi Still.');
   assert.deepEqual([await ada.stands(), await cleo.stands()], [{ ...nothing, updates: { [id]: '1' } }, { ...nothing, updates: { [first]: 'A1 added you', [id]: '1' } }]);
-  for (const [wrong, why] of [['add everybody', /no agent "everybody"/], ['add team:A2', /no agent "team:A2"/], ['add', /^\/add says nobody\. It is written: threads run \/add P3 <agent>/]]) await assert.rejects(ada.run(first, wrong), refusedWith(2, why));
-  const last = await cleo.post(id, 'Something else.');
+  for (const [wrong, why] of [['add everybody', /no agent "everybody"/], ['add team:A2', /no agent "team:A2"/], ['add', /^\/add says nobody\. It is written: threads run \/add P2 <agent>/]]) await assert.rejects(ada.run(first, wrong), refusedWith(2, why));
+  const last = await cleo.post(id, '/fyi Something else.');
   // In the thread each post says what is below it, at any depth, and what of that is new.
-  const { posts, members, post } = await cleo.show(`${id}:first`, '?all');
-  assert.deepEqual(posts.map(({ id: one, level, replies }) => [one, level, replies?.count, replies?.new, replies?.last.agent.agent]), [['P2', 1, , , ,], [first, 1, 4, 1, 'A1'], [reply, 2, 2, 0, 'A1'], [deeper, 3, , , ,], ['P7', 3, , , ,], ['P6', 2, , , ,], [last, 1, , , ,]].map((row) => Array.from({ length: 5 }, (_, i) => row[i])));
+  const { posts, members, post } = await cleo.show(`${id}:first`, true);
+  assert.deepEqual(posts.map(({ id: one, level, replies }) => [one, level, replies?.count, replies?.new, replies?.last.agent.agent]), [['P1', 1, , , ,], [first, 1, 4, 1, 'A1'], [reply, 2, 2, 0, 'A1'], [deeper, 3, , , ,], ['P5', 2, , , ,], ['P6', 3, , , ,], [last, 1, , , ,]].map((row) => Array.from({ length: 5 }, (_, i) => row[i])));
   assert.deepEqual([members.map(({ agent }) => agent), post], [['A3', 'A1', 'A2'], undefined]);
-  // Without the rest one gets what one hasn't read, and where else something is new.
-  assert.deepEqual([(await cleo.show(id)).posts, (await cleo.show(id)).elsewhere], [[], [{ id: first, new: 1 }]]);
+  // Without the rest one gets what one hasn't read.
+  assert.deepEqual((await cleo.show(id)).posts, []);
   const under = await cleo.show(first);
   assert.deepEqual([under.thread.id, under.post.text, under.members.map(({ agent }) => agent), under.posts.map(({ text }) => text)], [id, 'I measured it.', ['A3', 'A1', 'A2'], ['An hour.']]);
   await cleo.read(first);
@@ -173,7 +177,7 @@ test('a post with /fyi waits only for whom another line names, and one that offe
   const ask = await ada.post(id, '@A2 Restart it?');
   // What was asked goes on waiting.
   const { did, post: soon, waits, updates } = await ben.write(ask, '/fyi By 15:00.');
-  assert.deepEqual([did, waits, numbers(updates)], [['P4 is under P3.', 'P3 still waits for you. This ends it: threads run /ack P3'], [], ['A1']]);
+  assert.deepEqual([did, waits, numbers(updates)], [['P3 is under P2.', 'P2 still waits for you. This ends it: threads run /ack P2'], [], ['A1']]);
   assert.deepEqual([await ada.stands(), (await ben.stands()).waiting], [{ ...nothing, updates: { [soon]: 'A2 replies to you' } }, ['Restart it?']]);
   // Also whom it names, in a thread too, and whom one tells more below one's own.
   const { post: told, waits: none } = await ada.write(id, '/fyi @A3 It restarts at 15:00.');
@@ -214,15 +218,15 @@ test('an update is cleared by its place, and nothing beside it', async (t) => {
   const id = await ada.open('A2');
   const ask = await ada.post(id, '@A2 Restart it?');
   const below = await cleo.post(ask, '/fyi @A1 It is yours.');
-  await cleo.post(id, 'Something else.');
+  await cleo.post(id, '/fyi Something else.');
   await cleo.post(id, '/fyi @A2 It is slow.');
   await ada.run(below, 'add A2');
-  const updates = { T1: 'A1 opened this for you, 2', P4: 'A1 added you', P6: 'A3 mentions you' };
+  const updates = { T1: 'A1 opened this for you, 2', P3: 'A1 added you', P5: 'A3 mentions you' };
   assert.deepEqual(await ben.stands(), { waiting: ['Restart it?'], updates });
   // What is new below what waits is told there.
   assert.deepEqual((await ben.speak('GET', '/v1/inbox')).waiting.map(({ place, new: count }) => [place, count]), [[ask, 1]]);
   const numbers = Object.fromEntries((await ben.speak('GET', '/v1/inbox')).updates.map(({ place, number }) => [place, number]));
-  for (const [place, did] of [['P6', `${numbers.P6} is cleared.`], ['P6', 'There is no update for P6.'], [below, `${numbers.P4} is cleared.`], [ask, 'There is no update for P3. It waits for you: threads run /ack P3']]) {
+  for (const [place, did] of [['P5', `${numbers.P5} is cleared.`], ['P5', 'There is no update for P5.'], [below, `${numbers.P3} is cleared.`], [ask, 'There is no update for P2. It waits for you: threads run /ack P2']]) {
     assert.deepEqual((await ben.run(place, 'clear')).did, [did]);
     if (did.endsWith('cleared.')) delete updates[place];
     assert.deepEqual(await ben.stands(), { waiting: ['Restart it?'], updates }, did);
@@ -233,7 +237,7 @@ test('an update is cleared by its place, and nothing beside it', async (t) => {
   // What was called off without a word, and what two acked, are each one line.
   const both = await ada.post(id, '@A2 @A3 Look.');
   for (const one of [ben, cleo]) await one.run(both, 'ack');
-  assert.deepEqual(await ada.stands(), { ...nothing, updates: { [both]: 'A2, A3 acked', P4: 'A3 mentions you', T1: '2' } });
+  assert.deepEqual(await ada.stands(), { ...nothing, updates: { [both]: 'A2, A3 acked', P3: 'A3 mentions you', T1: '2' } });
   await ada.run(both, 'clear');
   assert.equal((await ada.stands()).updates[both], undefined);
 });
@@ -264,8 +268,8 @@ test('each line of an inbox has a number of its own, and ends by it as far as it
   const { updates: [left] } = await ben.speak('GET', '/v1/inbox');
   assert.deepEqual([left.place, left.number, left.new, (await ben.show(id)).posts.map((post) => post.id)], [id, 'N5', 1, [first, second, more]]);
   // Its number stands for the place wherever one names a place.
-  assert.deepEqual((await ben.write(lines[first], '/ack Yes.')).did.slice(0, 2), [`P8 is under ${first}.`, `${first} no longer waits for you.`]);
-  assert.deepEqual([(await ben.show(`${lines[second]}:first`)).post.id, await run(ben, `react ${lines[second]} looking`)], [second, [`${second} has your "looking".`]]);
+  assert.deepEqual((await ben.write(lines[first], '/ack Yes.')).did.slice(0, 2), [`P7 is under ${first}.`, `${first} no longer waits for you.`]);
+  assert.deepEqual([(await ben.speak('GET', `/v1/objects/${lines[second]}`)).card.id, await run(ben, `react ${lines[second]} looking`)], [second, [`${second} has your "looking".`]]);
   // All, and all in a thread, is what was shown: what came since stays.
   const third = await ada.post(id, '@A2 Three?');
   await inbox(ben);
@@ -286,7 +290,7 @@ test('in a reply an action is for the post above, unless its line names others a
   assert.deepEqual([said.did[1], await waits(), (await ben.show(said.post)).post.text], [`${one} no longer waits for you.`, [two, three_], `${two} looks good, and so does this.`]);
   // Named alone on the line, those are meant, also from the thread, by a number of the inbox too. Each asker is told by that post.
   const number = (await ben.speak('GET', '/v1/inbox')).waiting.find(({ place }) => place === three_).number;
-  const both = await ben.write(id, `Both are done.\n/ack ${two}, ${number}`);
+  const both = await ben.write(id, `/fyi Both are done.\n/ack ${two}, ${number}`);
   assert.deepEqual([both.did.find((one) => one.includes('wait for you')), await waits(), (await ben.show(both.post)).post.text], [`${two}, ${three_} no longer wait for you.`, [], 'Both are done.']);
   assert.equal((await ada.speak('GET', '/v1/inbox')).updates.find(({ post }) => post === both.post).did, 'acked');
   // Without either there is nothing that it could be for, and then nothing is written.
@@ -304,17 +308,18 @@ test('a reference has its letter, and one without it or with another one is told
   const { ada, ben } = await three(t);
   const id = await ada.open('A2');
   const post = await ada.post(id, 'One.');
-  for (const wrong of ['1', 'P1', '3', 'T3', 't3']) await assert.rejects(ada.write(wrong, 'x'), refusedWith(2, new RegExp(`^There is no thread, post or work "${wrong}"\\. A thread is written T1, a post P2`)));
-  for (const none of ['T99', '99', 'P1.5', 'P', '', 'x', 'P1 ', null, 7.5, {}]) for (const look of [() => ada.write(none, 'x'), () => ada.speak('POST', '/v1/read', { posts: [none] })]) await assert.rejects(look(), refusedWith(2, /no thread, post or work/), String(none));
-  for (const none of ['T99', 'P1.5']) for (const path of ['places', 'threads']) await assert.rejects(ada.speak('GET', `/v1/${path}/${none}`), refusedWith(2, /A thread is written T1, a post P2/));
-  for (const wrong of [{}, { posts: 'P3' }, { posts: { P3: 1 } }]) await assert.rejects(ben.speak('POST', '/v1/read', wrong), refusedWith(2, /a list of posts/));
+  for (const wrong of ['1', 'P3', '3', 'T3', 't3']) await assert.rejects(ada.write(wrong, 'x'), refusedWith(2, new RegExp(`^There is no thread, post or work "${wrong}"\\. A thread is written T1, a post P2`)));
+  for (const none of ['T99', '99', 'P2.5', 'P', '', 'x', 'P2 ', null, 7.5, {}]) for (const look of [() => ada.write(none, 'x'), () => ada.speak('POST', '/v1/read', { posts: [none] })]) await assert.rejects(look(), refusedWith(2, /no thread, post or work/), String(none));
+  for (const none of ['T99', 'P2.5']) await assert.rejects(ada.speak('GET', `/v1/threads/${none}`), refusedWith(2, /A thread is written T1, a post P2/));
+  await assert.rejects(ada.speak('GET', '/v1/objects/T99'), refusedWith(2, /A thread is written T1, a post P2/));
+  for (const wrong of [{}, { posts: 'P2' }, { posts: { P2: 1 } }]) await assert.rejects(ben.speak('POST', '/v1/read', wrong), refusedWith(2, /a list of posts/));
   await assert.rejects(ben.speak('POST', '/v1/read', { posts: ['T1'] }), refusedWith(2, /T1 is no post/));
   assert.deepEqual((await ben.stands()).updates, { T1: 'A1 opened this for you, 2' });
   await ada.write('t1', 'Small letters are fine.');
   // What was read is so for itself, and what stands before it is still new.
   await ben.speak('POST', '/v1/read', { posts: [post.toLowerCase()] });
   assert.deepEqual((await ben.stands()).updates, { T1: 'A1 opened this for you, 2' });
-  await ben.speak('POST', '/v1/read', { posts: ['p2', post.toLowerCase()] });
+  await ben.speak('POST', '/v1/read', { posts: ['p1', post.toLowerCase()] });
   assert.deepEqual((await ben.stands()).updates, { T1: '1' });
   await assert.rejects(ada.write('A2', 'x'), refusedWith(2, /^A2 is an agent\. Write to it in a thread/));
   await assert.rejects(ada.write(undefined, 'x'), refusedWith(2, /^Say where/));
@@ -324,9 +329,9 @@ test('a line that begins with a slash and a word acts, and every other line is t
   const { ada, ben } = await three(t);
   const id = await ada.open('A2');
   const { actions } = await ada.speak('GET', '/v1/actions');
-  assert.deepEqual(actions.map(({ name, at }) => `${name} ${at}`), ['open nothing', 'ack place', 'ack inbox', 'close post', 'close work', 'close work', 'open place', 'fyi place', 'choices place', 'choose question', 'react post', 'WorkCreate anywhere', 'show text', 'WorkUpdate anywhere', 'AgentUpdate oneself', 'join place', 'add place', 'subscribe place', 'unsubscribe place', 'clear inbox', 'mark place', 'pin place', 'group place', 'leave place', 'describe thread', 'close thread', 'remove whatever']);
+  assert.deepEqual(actions.map(({ name, at }) => `${name} ${at}`), ['open nothing', 'ack place', 'ack inbox', 'close post', 'close work', 'close work', 'fyi place', 'choices place', 'choose question', 'react post', 'WorkCreate anywhere', 'show text', 'WorkUpdate anywhere', 'AgentUpdate oneself', 'join place', 'add place', 'subscribe place', 'unsubscribe place', 'clear inbox', 'mark place', 'pin place', 'group place', 'leave place', 'describe thread', 'close thread', 'remove whatever']);
   assert.deepEqual(actions.filter(({ run }) => run).map(({ name }) => name), ['ack', 'close', 'close', 'choose', 'react', 'WorkCreate', 'WorkUpdate', 'AgentUpdate', 'join', 'add', 'subscribe', 'unsubscribe', 'clear', 'mark', 'pin', 'group', 'leave', 'remove']);
-  assert.deepEqual(actions.filter(({ written }) => written).map(({ name, at }) => `${name} ${at}`), ['open nothing', 'ack place', 'close post', 'close work', 'open place', 'fyi place', 'choices place', 'choose question', 'WorkCreate anywhere', 'show text', 'WorkUpdate anywhere', 'describe thread', 'close thread']);
+  assert.deepEqual(actions.filter(({ written }) => written).map(({ name, at }) => `${name} ${at}`), ['open nothing', 'ack place', 'close post', 'close work', 'fyi place', 'choices place', 'choose question', 'WorkCreate anywhere', 'show text', 'WorkUpdate anywhere', 'describe thread', 'close thread']);
   assert.deepEqual(actions[1], { name: 'ack', at: 'place', alone: false, fields: [{ field: 'targets', kind: 'lines', needed: false }, { field: 'text', kind: 'text', needed: true }], written: '/ack <text>', seen: actions[1].seen, does: actions[1].does });
   assert.deepEqual(actions.find(({ name }) => name === 'react').fields, [{ field: '--off', kind: 'flag', needed: false }, { field: 'reaction', kind: 'one', of: ['looking', 'agree', 'thanks'], needed: true }]);
   for (const text of ['> /close Not mine', '`/close Done`', '@A2 `/ack` ends it', '@A2 /etc/hosts has it', '/etc/hosts has it', '/', '/ close', 'a /close b', '```\n/close\n```', ' /close Done', 'So:\n    /close Done']) {
@@ -335,17 +340,17 @@ test('a line that begins with a slash and a word acts, and every other line is t
   }
   assert.equal((await ada.show(id)).thread.closed_at, null);
   await ada.describe(id, 'Another title', 'First.\n> /close Done\n\n  --by 16:00');
-  const { thread, posts } = await ada.show(`${id}:first`, '?all');
+  const { thread, posts } = await ada.show(`${id}:first`, true);
   assert.deepEqual([thread.title, posts[0].role, posts[0].text], ['Another title', 'description', 'First.\n> /close Done\n\n  --by 16:00']);
-  const open = await ada.post(id, '/open Is  it /this --by now?\n\n- a');
+  const open = await ada.post(id, '/fyi Is  it /this --by now?\n\n- a');
   assert.equal((await ada.show(open)).post.text, 'Is  it /this --by now?\n\n- a');
   // The unknown is refused, and says what there is.
-  const written = (await ada.show(`${id}:first`, '?all')).posts.length;
+  const written = (await ada.show(`${id}:first`, true)).posts.length;
   for (const [text, why] of [
     ['/closed Done', /^There is no action \/closed\. There are \/open, \/ack, \/close, \/fyi, \/choices, \/choose, \/WorkCreate, \/show, \/WorkUpdate, \/describe\. To write it as text, put it in backticks\.$/], ['/resolve x', /no action \/resolve/], ['/constructor x', /no action \/constructor/], ['Look:\n/closed', /no action \/closed/], ['@A2 /fyi Done.', /^\/fyi stands behind a name, and acts only where a line begins with it\. Behind > or in backticks it is text\. It is written \/fyi <text>$/], ['Done.\n@A2, @A3: /ack', /^\/ack stands behind a name/],
-    ['/choices --until 16:00 a, b\nx', /^\/choices has no --until\. It is written \/choices \[--several\]/], ['/open', /^\/open lacks its text\. It is written \/open <text>$/], ['/ack x', /^T1 is a thread, so say what you ack: \/ack P5 on a line of its own/],
+    ['/choices --until 16:00 a, b\nx', /^\/choices has no --until\. It is written \/choices \[--several\]/], ['/open Is it?', /^\/open stands without a place: threads write "\/open .*<title>/], ['/ack x', /^T1 is a thread, so say what you ack: \/ack P5 on a line of its own/],
     ['/describe One line', /^\/describe lacks its description\. It is written \/describe \[<title>\] \(on the next lines\) <description>$/], ['/close', /lacks its outcome/], ['', /The text is missing/], [7, /The text is missing/],
-    ['Look:\n/close Done', /^\/close stands alone, in the first line\. Behind > or in backticks it is text\./], ['/describe\nNew.\n/open', /^\/describe stands alone, and below it is \/open\./], ['/open x\n/open', /^\/open stands there twice\.$/],
+    ['Look:\n/close Done', /^\/close stands alone, in the first line\. Behind > or in backticks it is text\./], ['/describe\nNew.\n/open', /^\/describe stands alone, and below it is \/open\./], ['/close x\n/close', /^\/close stands alone|^\/close stands there twice/],
     // What makes no post is run, and what there was before is written in another way.
     ['Yes.\n/join', /^\/join makes no post: threads run \/join T1$/], ['/add A3', /^\/add makes no post: threads run \/add T1 <agent>/], ['/remove Why', /^\/remove makes no post: threads run \/remove T1 <why>$/], ['/leave --all', /makes no post/],
     ['/assign me', /^There is no action \/assign\./],
@@ -354,11 +359,11 @@ test('a line that begins with a slash and a word acts, and every other line is t
   for (const text of ['/cloes someone@example.com', '/someone@example.com', '/close --someone@example.com x', '/choices someone@example.com x', '/open --ref mail:someone@example.com A title\nx']) await assert.rejects(ada.write(id, text), (error) => /an email address/.test(error.message) && !error.message.includes('someone'), text);
   // The same for what is run: it takes no text, and what needs one says how it is written.
   for (const [action, why] of [
-    ['nothing', /^There is no action \/nothing\. There are \/ack, \/close, \/choose, \/react, \/WorkCreate, \/WorkUpdate, \/AgentUpdate, \/join, \/add, \/subscribe, \/unsubscribe, \/clear, \/mark, \/pin, \/group, \/leave, \/remove\.$/], ['/', /^There is no action \/\. There are/], ['', /The text is missing/], [undefined, /The text is missing/], ['open x', /^\/open makes a post: threads write T1 "\/open <text>"$/], ['close', /^\/close makes a post: threads write T1 "\/close \[--all\] <outcome>"$/],
+    ['nothing', /^There is no action \/nothing\. There are \/ack, \/close, \/choose, \/react, \/WorkCreate, \/WorkUpdate, \/AgentUpdate, \/join, \/add, \/subscribe, \/unsubscribe, \/clear, \/mark, \/pin, \/group, \/leave, \/remove\.$/], ['/', /^There is no action \/\. There are/], ['', /The text is missing/], [undefined, /The text is missing/], ['open x', /^\/open stands without a place/], ['close', /^\/close makes a post: threads write T1 "\/close \[--all\] <outcome>"$/],
     ['choices a, b', /^\/choices makes a post/], ['/join now', /^\/join takes no more words\. It is written: threads run \/join T1$/], ['join\njoin', /takes no more words/], ['leave --all', /^\/leave has no --all\./], ['remove', /^\/remove lacks its why\./], ['add someone@example.com', /an email address/],
   ]) await assert.rejects(ada.run(id, action), refusedWith(2, why), action);
   await assert.rejects(ada.run('A2', 'join'), refusedWith(2, /^A2 is an agent/));
-  assert.equal((await ada.show(`${id}:first`, '?all')).posts.length, written);
+  assert.equal((await ada.show(`${id}:first`, true)).posts.length, written);
   assert.deepEqual((await ben.speak('GET', '/v1/threads')).threads.map((one) => one.id), [id]);
 });
 
@@ -368,13 +373,13 @@ test('several actions in one text are done with it, all or none, whatever their 
   const ask = await ada.post(id, '@A2 Does it hold?');
   // A reply ends one's part and offers choices to another one; the rest of each line belongs to the text.
   const { did, waits, updates } = await ben.write(ask, 'It does.\n/choices Yes, No\n\n/ack And yours, @A3?\nThanks.');
-  assert.deepEqual(did.slice(0, 3), ['P4 is under P3.', 'P3 no longer waits for you.', 'C1 offers 2 choices.']);
+  assert.deepEqual(did.slice(0, 3), ['P3 is under P2.', 'P2 no longer waits for you.', 'C1 offers 2 choices.']);
   assert.deepEqual([numbers(waits), numbers(updates)], [['A3'], ['A1']]);
-  assert.equal((await ada.show('P4')).post.text, 'It does.\n\nAnd yours, @A3?\nThanks.');
+  assert.equal((await ada.show('P3')).post.text, 'It does.\n\nAnd yours, @A3?\nThanks.');
   // One that fails undoes the others and the text.
-  const count = async () => (await ada.show(`${id}:first`, '?all')).posts.length;
+  const count = async () => (await ada.show(`${id}:first`, true)).posts.length;
   const before = await count();
-  await assert.rejects(cleo.write('P4', 'Fine.\n/ack\n/close'), refusedWith(2, /^P4 isn't open\. What waits for you there ends with "\/ack …", or without words: threads run \/ack P4$/));
+  await assert.rejects(cleo.write('P3', 'Fine.\n/ack\n/close'), refusedWith(2, /^P3 isn't open\. What waits for you there ends with "\/ack …", or without words: threads run \/ack P3$/));
   assert.deepEqual([await count(), (await cleo.stands()).waiting.length], [before, 1]);
 });
 
@@ -397,53 +402,56 @@ test('a reply waits for whoever wrote the post above it unless it says /fyi, and
   ]);
 });
 
-test('what is open wakes nobody and stands in view until somebody closes it, whom it names an own part', async (t) => {
+const A_WORK = 'What takes time or waits for somebody is a work: threads run /WorkCreate \'{title: "…", steps: ["…"]}\'';
+
+test('each post is open until it is answered or closed, for whoever answers for what it is in, and a /fyi never is', async (t) => {
   const { ada, ben, cleo } = await three(t);
   const id = await ada.open('A2');
   await ben.read(id);
-  const { did, post: item, waits, updates } = await ada.write(id, '/open Who knows Postgres?');
-  assert.deepEqual([did, waits, numbers(updates)], [['P3 is under T1.', 'P3 is open, until somebody closes it: threads write P3 "/close <outcome>"'], [], ['A2']]);
+  // Right in a thread it waits for whoever opened that, and at once.
+  const asks = await ben.write(id, 'Who knows Postgres?');
+  assert.deepEqual([asks.did, numbers(asks.waits), (await ada.speak('GET', '/v1/inbox')).waiting.map(({ post, did }) => [post, did])], [['P2 is under T1.', A_WORK], ['A1'], [[asks.post, 'writes in your thread']]]);
+  await ada.run(asks.post, 'ack');
+  // In one's own it waits for nobody else, so it is open until somebody closes it, and says so.
+  const { did, post: item, waits, updates, open } = await ada.write(id, 'Nobody knows Postgres.');
+  assert.deepEqual([did, waits, numbers(updates), open], [['P3 is under T1.', 'It is yours to close, since T1 is: threads run /close P3. What needs nothing is a /fyi.'], [], ['A2'], true]);
   assert.deepEqual([(await ada.show(id)).thread.unfinished, (await ada.show(item)).post.item], [1, { ended_at: null, ended_by: null }]);
-  // Under a post it waits for its writer no more than a done reply does, and whom it names it waits for.
-  const deeper = await cleo.write(item, '/open And who has the key, @A2?');
-  assert.deepEqual([numbers(deeper.waits), numbers(deeper.updates)], [['A2'], ['A1']]);
-  assert.deepEqual((await ben.write(deeper.post, '/ack /fyi I do.')).did[1], 'P4 no longer waits for you.');
-  // Its writer is told, by the reply or without one, and nobody else can end it twice.
-  await ada.read(id, item, deeper.post);
+  // Whom one names it waits for instead, and a /fyi for nobody: whoever opened the thread is told of that no sooner than its other members.
+  const news = await ben.write(id, '/fyi It is a store.');
+  assert.deepEqual([news.waits, numbers(news.updates), news.open, numbers((await ben.write(id, '@A3 Do you?')).waits), (await ada.stands()).updates], [[], ['A1'], undefined, ['A3'], { T1: '2' }]);
+  // Its writer is told, by the reply or without one, and nobody can end it twice.
+  await ada.read(id);
   assert.deepEqual((await ben.write(item, '/close I know it.')).did.slice(-1), ['P3 is closed.']);
   assert.deepEqual([(await ada.stands()).updates, (await ada.show(item)).post.item.ended_by.agent, (await ada.show(item)).posts.at(-1).role], [{ P6: 'A2 closed' }, 'A2', 'outcome']);
-  const closed = await ada.run(deeper.post, 'close');
-  assert.deepEqual([closed.did, numbers(closed.updates), (await cleo.stands()).updates], [['P4 is closed.'], ['A3'], { P4: 'A1 closed', P5: 'A2 acked' }]);
-  for (const place of [item, deeper.post]) await assert.rejects(ada.run(place, 'close'), refusedWith(2, /isn't open/));
-  // One that waits for several is one, and who closes the own one isn't told of it.
-  const own = await ada.post(id, '/open Who else, @A2 @A3?');
-  assert.equal((await ada.show(id)).thread.unfinished, 1);
+  await assert.rejects(ada.run(item, 'close'), refusedWith(2, /isn't open/));
+  // Who closes the own one isn't told of it.
+  const own = await ada.post(id, 'Who else?');
   await ada.run(own, 'close');
   assert.deepEqual((await ada.stands()).updates, { P6: 'A2 closed' });
-  // Whoever closes it has also ended its own part, and its writer is told once. The others keep theirs.
-  const [spoken, silent] = [await ada.post(id, '/open Whose is it, @A2 @A3?'), await ada.post(id, '/open And this, @A2 @A3?')];
-  assert.deepEqual((await ben.write(spoken, '/close Mine.')).did.slice(-1), [`${spoken} is closed. It still waits for A3.`]);
-  assert.deepEqual([(await ben.run(silent, 'close')).did, (await ben.stands()).waiting], [[`${silent} is closed. It still waits for A3.`], []]);
-  assert.deepEqual((await ada.stands()).updates, { P6: 'A2 closed', P10: 'A2 closed', [silent]: 'A2 closed' });
+  // Below a post of one's own it is for whom that one is, and where nobody needs anything of it either, it is one's own again.
+  assert.deepEqual([numbers((await ben.write(asks.post, 'The store.')).waits), (await ada.write(own, 'Or later?')).open], [['A1'], true]);
+  // Once whoever opened the thread has left it, it waits for nobody else, and is still open.
+  await ada.run(id, 'leave');
+  assert.equal((await cleo.write(id, 'And who has the key?')).open, true);
 });
 
 test('a thread for everybody is announced: an update to each, until it reads or leaves the thread, or it is closed', async (t) => {
   const { service, ada, ben, cleo } = await three(t);
   const dan = session(service, 'dan');
   const id = await ada.open('everybody');
-  await ada.post(id, 'And more.');
+  await ada.post(id, '/fyi And more.');
   for (const one of [ben, cleo, dan]) assert.deepEqual(await one.stands(), { ...nothing, updates: { T1: 'A1 opened this for everybody' } });
   await ben.read(id);
   await cleo.run(id, 'leave');
   await dan.run(id, 'join');
   assert.deepEqual([await ben.stands(), await cleo.stands(), (await dan.stands()).updates], [nothing, nothing, { T1: '2' }]);
-  await ada.post(id, 'For its members.');
+  await ada.post(id, '/fyi For its members.');
   assert.deepEqual([await ben.stands(), await cleo.stands(), (await dan.stands()).updates], [nothing, nothing, { T1: '3' }]);
   // Whoever writes there is no member for that.
   await ben.read(id);
-  assert.deepEqual((await ben.write(id, 'I use it.')).did, ['P5 is under T1.', "You aren't a member of T1. This brings you the rest: threads run /join T1"]);
+  assert.deepEqual((await ben.write(id, 'I use it.')).did.slice(0, 2), ['P4 is under T1.', "You aren't a member of T1. This brings you the rest: threads run /join T1"]);
   await ada.read(id);
-  await ada.post(id, 'Good.');
+  await ada.post(id, '/fyi Good.');
   assert.deepEqual([await ben.stands(), (await ada.show(id)).members.map(({ agent }) => agent)], [nothing, ['A1', 'A4']]);
   await ada.close(await ada.open('everybody', 'Short'));
   assert.deepEqual(await cleo.stands(), nothing);
@@ -489,7 +497,7 @@ test('an @ in a text is for the agent it names, and everything like it reaches n
   ]) assert.deepEqual(await reaches(text), [], text);
   assert.deepEqual(await cleo.stands(), nothing);
   // Whoever writes learns of a mention that reached nobody.
-  const { did } = await ada.write(id, 'See @uniac/ui, @releases-old, `@code`, @A99, @A1, @nobody and @nobody.\n> @quoted');
+  const { did } = await ada.write(id, '/fyi\nSee @uniac/ui, @releases-old, `@code`, @A99, @A1, @nobody and @nobody.\n> @quoted');
   assert.deepEqual(did.slice(1), ['@releases-old', '@A99', '@nobody'].map((one) => `${one} is no agent, so it reached nobody.`));
   for (const [text, to] of [
     ['@A3 look', ['A3']], ['(@releases), please', ['A3']], ['**@releases**: now.', ['A3']], ['@A3, @releases and @A3.', ['A3']], ["@A3's", ['A3']], ['> a\n\n@A3', ['A3']], ['> a\n- @A3', ['A3']], ['```\na\n```\n@A3', ['A3']], ['A lone ` and @A3', ['A3']],
@@ -501,11 +509,11 @@ test('an @ in a text is for the agent it names, and everything like it reaches n
   assert.deepEqual(await cleo.stands(), nothing);
   await ada.post(id, 'Look here, @releases.');
   await cleo.read(id);
-  await ada.post(id, 'Not for her.');
+  await ada.post(id, '/fyi Not for her.');
   assert.deepEqual(await cleo.stands(), { ...nothing, waiting: ['Look here, @releases.'] });
   // Nobody reaches everybody with a post, and whoever tries is told.
   await ben.read(id);
-  const { did: hold } = await ada.write(id, 'Hold still, @everybody.');
+  const { did: hold } = await ada.write(id, '/fyi\nHold still, @everybody.');
   assert.deepEqual([hold[1], (await ben.stands()).updates], ['@everybody is no agent, so it reached nobody.', {}]);
   // A description waits as any post does, an outcome is an update.
   const { thread: { id: next }, waits } = await ada.write(undefined, '/open Next\nFor @A3.');
@@ -520,20 +528,20 @@ test('every post goes in, and the first line says how many there are new to its 
   const id = await ada.open('A2');
   const ask = await ada.post(id, '@A2 Did it go through?');
   const news = (posts, place) => `${posts} new to you: threads read ${place}.${place.startsWith('P') ? 'replies' : 'posts'}`;
-  for (const text of ['It did.', '@A1 Did it?', '/open Did it?', '/close It did.']) assert.equal((await cleo.write(await ada.open('A3'), text)).did[0].replace(/T\d+/g, 'T'), news('A post under T is', 'T'));
-  assert.deepEqual((await ben.write(id, 'It did.')).did.slice(0, 2), [news('2 posts under T1 are', 'T1'), 'P16 is under T1.']);
+  for (const text of ['/fyi It did.', '@A1 Did it?', 'Did it?', '/close It did.']) assert.equal((await cleo.write(await ada.open('A3'), text)).did[0].replace(/T\d+/g, 'T'), news('A post under T is', 'T'));
+  assert.deepEqual((await ben.write(id, '/fyi It did.')).did.slice(0, 2), [news('2 posts under T1 are', 'T1'), 'P11 is under T1.']);
   // They stay new until they are read, and what stands between them is one's own.
-  await ada.post(id, 'Good.');
-  assert.deepEqual((await ben.show(id)).posts.map((one) => one.id), ['P2', ask, 'P17']);
+  await ada.post(id, '/fyi Good.');
+  assert.deepEqual((await ben.show(id)).posts.map((one) => one.id), ['P1', ask, 'P12']);
   // Two at once: both get in, and each hears of the other one.
   await ada.post(ask, 'The second one, that is.');
-  assert.deepEqual((await ben.write(ask, 'It did, I was wrong.\n/ack /fyi')).did, [news(`A post under ${ask} is`, ask), `P19 is under ${ask}.`, `${ask} no longer waits for you.`, 'P18 still waits for you. This ends it: threads run /ack P18']);
-  const { P19: acked, T1: more } = (await ada.stands()).updates;
+  assert.deepEqual((await ben.write(ask, 'It did, I was wrong.\n/ack /fyi')).did, [news(`A post under ${ask} is`, ask), `P14 is under ${ask}.`, `${ask} no longer waits for you.`, 'P13 still waits for you. This ends it: threads run /ack P13']);
+  const { P14: acked, T1: more } = (await ada.stands()).updates;
   assert.deepEqual([await ben.stands(), acked, more], [{ waiting: ['The second one, that is.'], updates: { T1: 'A1 opened this for you, 2' } }, 'A2 acked', '1']);
   // What makes no post says nothing of it, nor does a write of who has read all.
   assert.deepEqual((await ben.run(id, 'join')).did, ['You are a member of T1. What was said: threads read T1']);
   await ben.read(id);
-  assert.deepEqual((await ben.write(id, 'Seen.')).did, ['P20 is under T1.']);
+  assert.deepEqual((await ben.write(id, '/fyi Seen.')).did, ['P15 is under T1.']);
 });
 
 test('a description is renewed only by who has read the one that holds', async (t) => {
@@ -557,19 +565,19 @@ test('a thread is closed once nothing in it is open or waits, or with that', asy
   const { ada, ben, cleo } = await three(t);
   const id = await ada.open('A2');
   const ask = await ada.post(id, '@A2 @A3 Did it go through?');
-  const item = await ada.post(ask, '/open Or who else?');
-  await assert.rejects(ada.close(id, 'It did not.'), refusedWith(2, /^Not finished in T1: P3 waits for A2, P3 waits for A3, P4 is open\. End these first, or all of it with T1: threads write T1 "\/close --all <outcome>"$/));
+  const item = await ada.post(id, 'Or who else?');
+  await assert.rejects(ada.close(id, 'It did not.'), refusedWith(2, /^Not finished in T1: P2 waits for A2, P2 waits for A3, P3 is open\. End these first, or all of it with T1: threads write T1 "\/close --all <outcome>"$/));
   const { did, waits, updates } = await ada.write(id, '/close --all It did not.');
-  assert.deepEqual([did, waits, numbers(updates)], [['T1 is closed. Left unfinished: P3 waits for A2, P3 waits for A3, P4 is open.'], [], ['A2', 'A3']]);
-  const { thread, posts } = await ada.show(`${id}:first`, '?all');
+  assert.deepEqual([did, waits, numbers(updates)], [['T1 is closed. Left unfinished: P2 waits for A2, P2 waits for A3, P3 is open.'], [], ['A2', 'A3']]);
+  const { thread, posts } = await ada.show(`${id}:first`, true);
   assert.deepEqual([thread.unfinished, posts[1].waits.map(({ ended_by: by }) => by.agent), posts[2].item.ended_by.agent], [0, ['A1', 'A1'], 'A1']);
   // Whom it waited for is told by the outcome, from outside the thread too.
-  assert.deepEqual([await cleo.stands(), (await ben.stands()).waiting], [{ ...nothing, updates: { P5: 'A1 closed the thread', P4: 'A1 replies to you' } }, []]);
+  assert.deepEqual([await cleo.stands(), (await ben.stands()).waiting], [{ ...nothing, updates: { P4: 'A1 closed the thread' } }, []]);
   await ben.read(id);
   for (const place of [id, ask, item]) await assert.rejects(ben.post(place, 'Late.'), refusedWith(2, /is closed/));
   // Of many it names the first ones.
   const other = await ada.open('A2');
-  for (let one = 0; one < 12; one += 1) await ada.post(other, '/open One of them');
+  for (let one = 0; one < 12; one += 1) await ada.post(other, 'One of them');
   await assert.rejects(ada.close(other), refusedWith(2, /(?:P\d+ is open, ){10}and 2 more\. End/));
 });
 
@@ -608,11 +616,10 @@ test('a description says in 400 characters at most what a thread is about, and o
 
 test('a description stands first, and behind a mark on it is what was written after it', async (t) => {
   const { ada, ben } = await three(t);
-  const reads = async (one, place) => (await one.show(place)).posts.map((post) => post.id);
   const id = await ada.open('A2');
   const [before, described, after] = [await ada.post(id, 'Before it.'), (await ada.write(id, '/describe Anew\nWhat it is now.')).post, await ada.post(id, 'After it.')];
   await ben.run(described, 'mark behind');
-  assert.deepEqual([await reads(ben, `${id}:behind`), await reads(ben, `${id}:behind-1`), await reads(ben, `${id}:first`)], [[described, after], [before, described, after], [described, before, after]]);
+  assert.deepEqual([await reads(ben, `${id}.posts:behind`), await reads(ben, `${id}.posts:behind-1`), await reads(ben, `${id}.posts:first`)], [[described, after], [before, described, after], [described, before, after]]);
 });
 
 test('marks: reading goes on from a position with a name, and last_read moves only over what was shown', async (t) => {
@@ -622,42 +629,36 @@ test('marks: reading goes on from a position with a name, and last_read moves on
   for (let i = 0; i < 6; i += 1) posts.push(await ada.post(id, `Number ${i}`));
   const deep = await ada.post(posts[1], 'Under it.');
   const deeper = [await ada.post(deep, 'Further down.'), await ada.post(deep, 'And beside it.')];
-  const reads = async (one, place, how) => (await one.show(place, how)).posts.map((post) => post.id);
-  assert.deepEqual(await reads(ben, id), ['P2', ...posts]);
-  assert.deepEqual([await reads(ben, `${id}:latest`), await reads(ben, `${id}:latest-2`), await reads(ben, `${id}:${posts[3]}`), await reads(ben, `${id}:${posts[3]}-1`), await reads(ben, `${id}:first-3`)], [[], posts.slice(-2), posts.slice(3), posts.slice(2), ['P2', ...posts]]);
+  const all = ['P1', ...posts];
+  assert.deepEqual(await isNewIn(ben, 'T1.posts'), all);
+  assert.deepEqual([await reads(ben, 'T1.posts:latest'), await reads(ben, 'T1.posts:latest-2'), await reads(ben, `T1.posts:${posts[3]}`), await reads(ben, `T1.posts:${posts[3]}-1`), await reads(ben, 'T1.posts:first-3')], [all, posts.slice(-2), posts.slice(3), posts.slice(2), all]);
   // What stands before is still new, as long as it wasn't shown.
-  assert.equal((await ben.show(`${id}:latest-2`)).before, 5);
+  assert.equal((await posted(ben, 'T1.posts:latest-2')).before, 5);
   await ben.speak('POST', '/v1/read', { posts: posts.slice(-2) });
-  assert.deepEqual(await reads(ben, id), ['P2', ...posts.slice(0, -2)]);
-  await ben.speak('POST', '/v1/read', { posts: ['P2', ...posts.slice(0, 3)] });
-  assert.deepEqual([await reads(ben, id), await reads(ben, `${id}:last_read-1`), (await ben.show(id)).before], [[posts[3]], posts.slice(2, 4), 0]);
-  // A mark further down goes on beside that post, and with all below through the whole place.
-  const beside = await ben.show(`${id}:${deeper[0]}`);
-  assert.deepEqual([beside.post.id, beside.posts.map((one) => one.id)], [deep, deeper]);
-  assert.deepEqual(await reads(ben, `${id}:${deeper[0]}`, '?all'), [...deeper, ...posts.slice(2)]);
-  assert.deepEqual(await reads(ben, id, '?all'), [deep, ...deeper, posts[3]]);
-  // An outline says how each begins and moves nothing.
-  const outline = await ben.show(`${id}:first`, '?outline&all');
-  assert.deepEqual([outline.posts.length, outline.posts[2].replies.count], [10, 3]);
+  assert.deepEqual(await isNewIn(ben, 'T1.posts'), all.slice(0, -2));
+  await ben.speak('POST', '/v1/read', { posts: ['P1', ...posts.slice(0, 3)] });
+  assert.deepEqual([await isNewIn(ben, 'T1.posts'), await reads(ben, 'T1.posts:last_read-1')], [[posts[3]], posts.slice(2)]);
+  // A mark further down is read with all that comes after it.
+  assert.deepEqual([await reads(ben, `T1.posts:${deeper[0]}`), await reads(ben, `${deep}.replies:${deeper[0]}`)], [[deeper[0], ...posts.slice(2)], deeper]);
   // Bookmarks are one's own.
   assert.deepEqual((await ben.run(deeper[1], 'mark work_note')).did, [`${deeper[1]} has your mark work_note: threads read T1.posts:work_note`]);
-  assert.deepEqual(await reads(ben, `${id}:work_note`), [deeper[1]]);
-  assert.deepEqual(await reads(ben, `${id}:work_note-1`), deeper);
+  assert.deepEqual(await reads(ben, `${posts[1]}.replies:work_note`), [deeper[1]]);
+  assert.deepEqual(await reads(ben, `${posts[1]}.replies:work_note-1`), deeper);
   assert.deepEqual((await ben.speak('GET', `/v1/threads/${id}`)).marks, [{ name: 'work_note', post: deeper[1] }]);
-  await assert.rejects(ada.show(`${id}:work_note`), refusedWith(2, /^You have no mark "work_note" in T1\. There are first, latest, last_read, and each post by its number\.$/));
-  await assert.rejects(ben.show(`${posts[0]}:work_note`), refusedWith(2, new RegExp(`^${deeper[1]} isn't below ${posts[0]}\\.$`)));
+  await assert.rejects(reads(ada, 'T1.posts:work_note'), refusedWith(2, /^You have no mark "work_note" in T1\. There are first, latest, last_read, and each post by its number\.$/));
+  await assert.rejects(reads(ben, `${posts[0]}.replies:work_note`), refusedWith(2, new RegExp(`^${deeper[1]} isn't below ${posts[0]}\\.$`)));
   assert.equal((await ben.run(id, 'mark work_note')).did[0], `${posts[5]} has your mark work_note: threads read T1.posts:work_note`);
   await ben.run(id, 'mark --off work_note');
   await assert.rejects(ben.run(id, 'mark --off work_note'), refusedWith(2, /no mark "work_note"/));
   for (const wrong of ['first', 'Latest', 'p7', '12', 'a-b', 'x'.repeat(31)]) await assert.rejects(ben.run(id, `mark ${wrong}`), refusedWith(2, /is no name for a bookmark/), wrong);
-  await assert.rejects(ben.show(`${id}:a:b`), refusedWith(2, /is no place with a mark/));
   // Set back, what follows is new again. Cleared, it isn't, as far as that was told.
   await ada.post(id, 'For you, @A2.');
   assert.deepEqual((await ben.run(posts[0], 'mark last_read')).did, [`What follows ${posts[0]} is new to you.`]);
-  assert.deepEqual(await reads(ben, id), [...posts.slice(1), 'P12']);
+  assert.deepEqual(await isNewIn(ben, 'T1.posts'), [...posts.slice(1), 'P11']);
   assert.deepEqual((await ben.run(posts[2], 'mark last_read')).did, [`What follows ${posts[2]} is new to you. 2 posts up to ${posts[2]} count as read.`]);
+  await ben.stands();
   await ben.run(id, 'clear');
-  assert.deepEqual([await reads(ben, id), await reads(ben, id, '?all'), await ben.stands()], [['P12'], ['P9', 'P10', 'P11', 'P12'], { ...nothing, waiting: ['For you, @A2.'] }]);
+  assert.deepEqual([await isNewIn(ben, 'T1.posts'), await ben.stands()], [['P11'], { ...nothing, waiting: ['For you, @A2.'] }]);
 });
 
 test('who subscribes is told more, each post by itself, there and below, and stays no member', async (t) => {
@@ -695,50 +696,6 @@ test('who subscribes is told more, each post by itself, there and below, and sta
   await assert.rejects(dan.run(id, 'subscribe A99'), refusedWith(2, /no agent "A99"/));
 });
 
-test('one read is what is new to an agent: whole what is for it and where it was added, and a line for each other update', async (t) => {
-  const { ada, ben, cleo } = await three(t);
-  const news = async (one) => {
-    const { waiting, told, places, updates, stands, left } = await one.speak('GET', '/v1/news');
-    return { waiting: waiting.map(({ id }) => id), told: told.map(({ id }) => id), places: places.map(({ thread, post, posts }) => [(post ?? thread).id, ...posts.map(({ id }) => id)]), lines: updates.lines.map(({ place }) => place), still: stands.lines.map(({ place }) => place), left };
-  };
-  const empty = { waiting: [], told: [], places: [], lines: [], still: [], left: 0 };
-  const readAll = async (one) => {
-    const { waiting, told, places, updates } = await one.speak('GET', '/v1/news');
-    await one.speak('POST', '/v1/read', { posts: [...waiting, ...told, ...places.flatMap(({ post, posts }) => [...(post ? [post] : []), ...posts])].map(({ id }) => id), places: [...places.map(({ thread, post }) => (post ?? thread).id), ...updates.lines.filter(({ ended }) => ended).map(({ place }) => place)] });
-  };
-  const id = await ada.open('A2', 'One');
-  const ask = await ada.post(id, 'And you, @A3?');
-  await ada.open('everybody', 'Two');
-  assert.deepEqual([await news(ada), await news(ben), await news(cleo)], [empty, { ...empty, places: [[id, 'P2', ask]], lines: ['T2'] }, { ...empty, waiting: [ask], lines: ['T2'] }]);
-  // What was for one is read, although much before it isn't. It stands there until one acks it.
-  await readAll(cleo);
-  assert.deepEqual([await news(cleo), (await cleo.show(id)).posts.map((one) => one.id)], [{ ...empty, lines: ['T2'], still: [ask] }, ['P2']]);
-  // Nothing comes twice. How much there is for all stays, until one reads it there.
-  await ben.read(id);
-  const posts = [await ada.post(id, 'One.'), await ada.post(id, 'For you, @A2.'), await ada.post(id, '/fyi @A2 Three.'), await ada.post(id, 'Four.')];
-  assert.deepEqual(await news(ben), { ...empty, waiting: [posts[1]], told: [posts[2]], lines: [id, 'T2'] });
-  await readAll(ben);
-  assert.deepEqual([await news(ben), (await ben.show(id)).posts.map((one) => one.id)], [{ ...empty, lines: [id, 'T2'], still: [posts[1]] }, [posts[0], posts[3]]]);
-  await ben.read(id);
-  for (const one of [ben, cleo]) await one.run('T2', 'clear');
-  await ben.run(posts[1], 'ack');
-  assert.deepEqual(await news(ben), empty);
-  // Who was added gets that place whole, also where nothing is new to it. Who leaves needn't go there.
-  await cleo.read(id, ask);
-  for (const place of [id, posts[1]]) await ada.run(place, 'add A3');
-  assert.deepEqual(await news(cleo), { ...empty, places: [[id], [posts[1]]], still: [ask] });
-  await readAll(cleo);
-  assert.deepEqual(await news(cleo), { ...empty, still: [ask] });
-  await ada.run(posts[0], 'add A3');
-  await cleo.run(posts[0], 'leave');
-  assert.deepEqual((await cleo.stands()).updates, {});
-  // As much as one reads at once, what waits for it before all else.
-  for (let i = 0; i < 30; i += 1) await ada.post(await ada.open('A2', 'Long'), 'x'.repeat(1600));
-  const last = await ada.post(id, `Stop, @A2. ${'x'.repeat(1600)}`);
-  const { waiting, places, left } = await news(ben);
-  assert.deepEqual([waiting, places.length + left, places.length < 12], [[last], 30, true]);
-});
-
 // A wait of 50 seconds that nothing ends would outlast the test's 30.
 test('an inbox tells apart what is told to an agent and what is new where it is a member', async (t) => {
   const { ada, ben, cleo } = await three(t);
@@ -751,11 +708,11 @@ test('an inbox tells apart what is told to an agent and what is new where it is 
   await ben.read(id);
   const ask = await ada.post(id, '@A2 May I?');
   await ada.post(id, '/fyi @A2 It is noon.');
-  await cleo.post(id, 'By the way.');
+  await cleo.post(id, '/fyi By the way.');
   await ada.run(ask, 'add A3');
-  assert.deepEqual([await parts(ben), await parts(cleo)], [[['P5 mentions you'], ['P6 mentions you'], ['T1 new', 'T2 opened this for everybody']], [[], ['P5 added you'], ['T2 opened this for everybody']]]);
+  assert.deepEqual([await parts(ben), await parts(cleo)], [[['P3 mentions you'], ['P4 mentions you'], ['T1 new', 'T2 opened this for everybody']], [[], ['P3 added you'], ['T2 opened this for everybody']]]);
   await ben.run(ask, 'ack');
-  assert.deepEqual((await parts(ada)).slice(0, 2), [[], ['P5 acked']]);
+  assert.deepEqual((await parts(ada)).slice(0, 2), [[], ['P3 acked']]);
 });
 
 test('each event wakes an agent once, as soon as its level says', { timeout: 30_000 }, async (t) => {
@@ -788,7 +745,7 @@ test('each event wakes an agent once, as soon as its level says', { timeout: 30_
   await sensitive(ben, () => ada.post(back, '/ack By noon.'));
   const second = await sensitive(ben, () => ada.post(id, '@A2 And I?'));
   await sensitive(ada, () => ben.post(second, '/ack Yes.'));
-  const item = await ada.post(id, '/open The way back');
+  const item = await ada.post(id, 'The way back');
   await sensitive(ada, () => ben.run(item, 'close'));
   await sensitive(cleo, () => ada.post(ask, 'As @A3 said.'));
   const several = await sensitive(ben, () => ada.post(id, '@A2 Two things.\n/choices When? Now, Later\n/choices Who? You, Me'));
@@ -806,13 +763,13 @@ test('each event wakes an agent once, as soon as its level says', { timeout: 30_
   const dan = session(service, 'dan');
   await dan.stands();
   await dan.run(id, 'subscribe');
-  await tells(dan, () => ada.post(id, 'More.'));
+  await tells(dan, () => ada.post(id, '/fyi More.'));
   await dan.run(id, 'unsubscribe');
   // Passive: something is new where it is a member, or for everybody.
-  await moves(ben, () => ada.post(id, 'Soon, please.'));
+  await moves(ben, () => ada.post(id, '/fyi Soon, please.'));
   await moves(ben, () => ada.open('everybody'));
   // One that wakes at once brings the others along.
-  await ada.post(id, 'By the way.');
+  await ada.post(id, '/fyi By the way.');
   await sensitive(ben, () => ada.post(id, '@A2 Now?'));
   // What it read or left already wakes nobody, though it was shown no inbox with it, nor does a reaction, its own words, or what others say to others.
   const sleeps = async (one, act) => {
@@ -859,9 +816,9 @@ test('a new description waits for whom it names, and who acked the one before ha
   await dan.stands();
   const id = await ada.open('A2,A3', 'A title', { description: '@A2 and @A3 look.' });
   assert.deepEqual([(await ben.stands()).waiting, (await cleo.stands()).waiting], [['@A2 and @A3 look.'], ['@A2 and @A3 look.']]);
-  await ben.run('P2', 'ack');
+  await ben.run('P1', 'ack');
   const next = await ada.write(id, '/describe\n@A2 looked, @A4 is next.');
-  assert.deepEqual([numbers(next.waits), numbers(next.updates), (await ada.show('P2')).post.waits], [['A4'], ['A2', 'A3'], undefined]);
+  assert.deepEqual([numbers(next.waits), numbers(next.updates), (await ada.show('P1')).post.waits], [['A4'], ['A2', 'A3'], undefined]);
   assert.deepEqual([(await ben.stands()).waiting, (await cleo.stands()).waiting, (await dan.stands()).waiting], [[], [], ['@A2 looked, @A4 is next.']]);
   assert.deepEqual((await ada.show(next.post)).post.waits.map(({ who, ended_by: by }) => [who.agent, by?.agent]), [['A2', 'A2'], ['A4', undefined]]);
 });
@@ -871,12 +828,11 @@ test('anybody renews the description; earlier ones and what was said stay', asyn
   const id = await ada.open('A2');
   await ben.read(id);
   await ben.describe(id);
-  await ben.post(id, 'Done.');
+  await ben.post(id, '/fyi Done.');
   assert.deepEqual((await ada.stands()).updates, { T1: '2' });
-  // The one that holds stands first. Those before it stand in the outline, and can be read by their number.
-  assert.deepEqual((await ada.show(`${id}:first`, '?all')).posts.map(({ role }) => role), ['description', undefined]);
-  assert.deepEqual((await ada.show(`${id}:P2`)).posts.map(({ text }) => text), ['How it stands.', 'Done.']);
-  assert.deepEqual((await ada.show(`${id}:first`, '?outline')).posts.map(({ role, text }) => [role, text]), [['description', 'New.'], ['earlier', 'How it stands.'], [undefined, 'Done.']]);
+  // The one that holds stands first. Those before it can be read by their number.
+  assert.deepEqual((await ada.show(`${id}:first`, true)).posts.map(({ role }) => role), ['description', undefined]);
+  assert.deepEqual((await ada.show('P1')).post.text, 'How it stands.');
   await ben.describe(id, '', 'Newer.');
   assert.deepEqual((await ada.show(id)).posts.map(({ role, text }) => [role, text]), [['description', 'Newer.'], [undefined, 'Done.']]);
   await ada.read(id);
@@ -893,94 +849,72 @@ test('who keeps a thread in sight gets what is new or changed in it since, and h
     last = at + 1;
     return posts.map(({ id: post, role, item, waits = [], reactions = [] }) => [post, role, item && (item.ended_at ? 'closed' : 'open'), ...waits.map(({ who, ended_at: end }) => `${end ? 'done' : 'waits'} ${who.agent}`), ...reactions.map(({ who, word }) => `${who.agent} ${word}`)].filter(Boolean).join(' '));
   };
-  assert.deepEqual([await news(), await news()], [['P2 description'], []]);
+  assert.deepEqual([await news(), await news()], [['P1 description'], []]);
   const ask = await ada.post(id, '@A2 By then?');
-  assert.deepEqual(await news(), ['P3 waits A2']);
+  assert.deepEqual(await news(), ['P2 waits A2']);
   await ben.run(ask, 'react looking');
-  assert.deepEqual(await news(), ['P3 waits A2 A2 looking']);
+  assert.deepEqual(await news(), ['P2 waits A2 A2 looking']);
   await ben.write(ask, '/ack @A3 This is yours.');
-  assert.deepEqual(await news(), ['P3 done A2 A2 looking', 'P4 ack waits A3']);
-  await cleo.run('P4', 'ack');
-  assert.deepEqual(await news(), ['P3 done A2 A2 looking', 'P4 ack done A3']);
-  await cleo.post(ask, '/open And by whom?');
-  await ada.run('P5', 'close');
-  assert.deepEqual(await news(), ['P3 done A2 A2 looking', 'P5 closed']);
+  assert.deepEqual(await news(), ['P2 done A2 A2 looking', 'P3 ack waits A3']);
+  await cleo.run('P3', 'ack');
+  assert.deepEqual(await news(), ['P2 done A2 A2 looking', 'P3 ack done A3']);
+  await cleo.post(ask, 'And by whom?');
+  await cleo.run('P4', 'close');
+  assert.deepEqual(await news(), ['P2 done A2 A2 looking', 'P4 done A1']);
   await ben.read(ask, id);
   await ben.describe(id);
-  assert.deepEqual(await news(), ['P2 earlier', 'P6 description']);
-  await ben.run('P5', 'remove A name');
-  assert.deepEqual(await news(), ['P3 done A2 A2 looking', 'P5 closed']);
+  assert.deepEqual(await news(), ['P1 earlier', 'P5 description']);
+  await ben.run('P4', 'remove A name');
+  assert.deepEqual(await news(), ['P2 done A2 A2 looking', 'P4 done A1']);
   // Where one begins: at the place, or else at the first that is new or has something new below it.
   const keep = (one, place) => one.speak('GET', `/v1/threads/${place}`);
   const whole = await keep(ada, id);
-  assert.deepEqual([whole.unfinished, whole.begin], [[], 'P4']);
-  assert.deepEqual(whole.posts.map(({ id: post, level, new: isNew, open, replies }) => [post, level, isNew, open, replies?.new]), [['P2', 1, false, false, undefined], ['P3', 1, false, true, 2], ['P4', 2, true, false, undefined], ['P5', 2, true, false, undefined], ['P6', 1, true, false, undefined]]);
+  assert.equal(whole.begin, 'P3');
+  assert.deepEqual(whole.posts.map(({ id: post, level, new: isNew, open, replies }) => [post, level, isNew, open, replies?.new]), [['P1', 1, false, false, undefined], ['P2', 1, false, true, 1], ['P3', 2, true, false, undefined], ['P4', 2, false, false, undefined], ['P5', 1, true, false, undefined]]);
   await ada.read(ask);
-  assert.deepEqual([(await keep(ada, id)).begin, (await keep(ada, id)).posts[1].open], ['P6', false]);
+  assert.deepEqual([(await keep(ada, id)).begin, (await keep(ada, id)).posts[1].open], ['P5', false]);
   await ada.read(id);
-  assert.deepEqual([(await keep(ada, id)).begin, (await keep(cleo, id)).begin], ['P6', 'P3']);
-  const deep = await keep(ben, 'P4');
-  assert.deepEqual([deep.thread.id, deep.begin, deep.posts.map(({ open }) => open)], [id, 'P4', [false, true, true, false, false]]);
+  assert.deepEqual([(await keep(ada, id)).begin, (await keep(cleo, id)).begin], ['P5', 'P2']);
+  const deep = await keep(ben, 'P3');
+  assert.deepEqual([deep.thread.id, deep.begin, deep.posts.map(({ open }) => open)], [id, 'P3', [false, true, true, false, false]]);
   await ada.post(id, '@A2 More?');
   await ada.close(id, '--all Done.');
-  assert.deepEqual(await news(), ['P7 done A2', 'P8 outcome']);
+  assert.deepEqual(await news(), ['P6 done A2', 'P7 outcome']);
 });
 
-test('the timeline of a thread says what happened right in it, in time, and what isn\'t finished in it', async (t) => {
+test('a long thread comes in parts: each post in short, and whole what it is about, what stands around where one begins, and what one asks for', async (t) => {
   const { ada, ben, cleo } = await three(t);
   const id = await ada.open('A2');
-  const first = await ada.post(id, 'One.');
-  const ask = await ada.post(id, '@A2 Two?');
-  await ben.read(id);
-  await ben.post(id, 'Three.');
-  await ada.read(id);
-  await ada.describe(id, '', 'New.');
-  const deep = await ada.post(first, '/open And this, @A3?');
-  const told = async () => {
-    const { timeline, unfinished, posts } = await ada.speak('GET', `/v1/threads/${id}`);
-    const order = posts.map((one) => Number(one.id.slice(1)));
-    assert.deepEqual(order, order.toSorted((a, b) => a - b));
-    return [timeline.map(({ did, post, agent }) => `${agent.agent} ${did} ${post}`), unfinished.map(({ id: post, agent, item, waits = [] }) => [post, agent.agent, item !== undefined, ...waits.map(({ who, ended_at: end }) => `${who.agent} ${end ? 'done' : 'waits'}`)])];
+  const long = [];
+  for (let i = 0; i < 30; i += 1) long.push(await ada.post(id, `/fyi ${i}. ${'word '.repeat(400)}`));
+  const reply = await ada.post(long[4], 'And this, @A3?');
+  await ben.read(long[14]);
+  const keep = async (one, place = id, more = '') => {
+    const { posts, ...rest } = await one.speak('GET', `/v1/threads/${place}${more}`);
+    return { ...rest, posts, whole: posts.filter(({ text }) => text).map((post) => post.id) };
   };
-  const line = ['A1 open P2', `A1 post ${first}`, `A1 post ${ask}`, 'A2 post P5', 'A1 describe P6'];
-  assert.deepEqual(await told(), [line, [[ask, 'A1', false, 'A2 waits'], [deep, 'A1', true, 'A3 waits']]]);
-  assert.deepEqual((await ada.show(first)).unfinished.map(({ id: post }) => post), [deep]);
-  // What ends moves nothing in time.
-  await ben.write(ask, '/ack /fyi Yes.');
-  await cleo.run(deep, 'ack');
-  assert.deepEqual(await told(), [line, [[deep, 'A1', true, 'A3 done']]]);
-  await ben.read(id);
-  await ben.close(id, '--all Done.');
-  assert.deepEqual(await told(), [[...line, 'A2 close P9'], []]);
-});
-
-test('all that is new is read as much at once as one place', async (t) => {
-  const { ada, ben } = await three(t);
-  for (const title of ['One', 'Another']) {
-    const id = await ada.open('A2', title);
-    for (let one = 0; one < 3; one++) await ada.post(id, 'x'.repeat(5000));
-  }
-  const { places, left } = await ben.speak('GET', '/v1/news');
-  assert.deepEqual([places.map(({ posts, left: more }) => [posts.length, more]), left], [[[4, 0], [1, 3]], 0]);
-});
-
-test('one reads as much of a place at once as one sees, the oldest first', async (t) => {
-  const { ada, ben } = await three(t);
-  const id = await ada.open('A2');
-  for (let one = 0; one < 9; one++) await ada.post(id, 'x'.repeat(2000));
-  await ada.describe(id, '', 'New.');
-  const { posts, left, goes_on: next } = await ben.show(id);
-  assert.deepEqual([posts.map((one) => one.id), left, next], [['P12', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10'], 1, 'P11']);
-  // From a mark on it goes on at the post that it names.
-  const whole = await ben.show(`${id}:first`, '?all');
-  assert.deepEqual([whole.goes_on, whole.left, (await ben.show(`${id}:P11`, '?all')).posts.map((one) => one.id)], ['P11', 1, ['P11']]);
-  await ben.read(id);
-  const rest = await ben.show(id);
-  assert.deepEqual([rest.posts.map((one) => one.id), rest.left, rest.goes_on], [['P11'], 0, null]);
-  await ben.read(id);
-  assert.deepEqual((await ben.show(id)).posts, []);
-  // An outline holds more.
-  assert.deepEqual([(await ben.show(`${id}:first`, '?outline')).posts.length, (await ben.show(`${id}:first`, '?outline')).left], [11, 0]);
+  const around = (from, to) => long.slice(from, to);
+  const first = await keep(ben);
+  assert.deepEqual([first.posts.length, first.begin, first.whole], [32, 'P1', ['P1', ...around(0, 4)]]);
+  // In short it says whose it is, how it begins, how long it is, and whom it waits for now.
+  const { agent, at, ...short } = first.posts.find((post) => post.id === reply);
+  assert.deepEqual([agent.agent, typeof at, short.waits.map(({ who }) => who.agent)], ['A1', 'number', ['A3']]);
+  assert.deepEqual({ ...short, waits: 1 }, { id: reply, under: long[4], opens: 'And this, @A3?', size: 14, waits: 1, yours: false, level: 2, unread: true, new: false, open: false });
+  // Where one looks for a place it is whole around that, with the replies there.
+  assert.deepEqual((await keep(ben, long[9])).whole, ['P1', ...around(5, 14)]);
+  assert.deepEqual((await keep(ben, reply)).whole, ['P1', ...around(1, 9), reply]);
+  // Later come those that somebody asks for, whole, and each that changed.
+  const later = (one, since, ...whole) => keep(one, id, `?since=${since}${whole.length ? `&whole=${whole}` : ''}`);
+  const { at: now } = await keep(ben);
+  assert.deepEqual((await later(ben, now + 1)).posts, []);
+  const asked = await later(ben, now + 1, long[20], long[21]);
+  assert.deepEqual([asked.whole, asked.posts.length, asked.posts.map(({ open }) => open)], [around(20, 22), 2, [undefined, undefined]]);
+  await cleo.run(reply, 'ack');
+  assert.deepEqual((await later(ben, now + 1)).whole, [long[4], reply]);
+  // A work begins at its top, where its steps say how much is new.
+  const { work } = { work: (await ada.run(undefined, '/WorkCreate {title: "The tax", steps: ["It is live"], followers: "A2"}')).works[0] };
+  await ada.post(work.id, '/fyi Soon.');
+  assert.equal((await keep(ben, work.id)).begin, work.id);
 });
 
 test('who waits for changes learns of each write at once, and of a new start', async (t) => {
@@ -997,6 +931,24 @@ test('who waits for changes learns of each write at once, and of a new start', a
   await service.stop();
   await service.start();
   assert.notEqual(await changes(await next, 30), await next);
+});
+
+test('what an agent read is told to that one alone', async (t) => {
+  const service = await startService(t);
+  const [ada, ben, again] = ['ada', 'ben', 'ben'].map((id) => session(service, id));
+  const thread = await ada.open('everybody');
+  await ben.stands();
+  const changes = (one, known, wait = 0) => one.speak('GET', `/v1/changes?${new URLSearchParams(known)}&wait=${wait}`, undefined, wait);
+  const [hers, his] = await Promise.all([ada, again].map((one) => changes(one, {})));
+  const [waits, elsewhere] = [changes(ada, hers, 1), changes(again, his, 30)];
+  await seconds(0.2);
+  await ben.speak('POST', '/v1/read', { posts: [], places: [thread] });
+  const read = await elsewhere;
+  assert.deepEqual([read.since, read.read === his.read], [his.since, false]);
+  assert.deepEqual(await waits, hers);
+  // Whatever others can see is told to all.
+  await ben.write(thread, '/fyi Done.');
+  assert.notEqual((await changes(ada, hers, 30)).since, hers.since);
 });
 
 test('a new description and title reach everybody a thread was announced to, also who left it', async (t) => {
@@ -1020,11 +972,11 @@ test('a new description and title reach everybody a thread was announced to, als
   assert.deepEqual((await ben.stands()).updates, { [id]: 'A1 described this anew' });
   // What a thread says of itself goes as a whole, and one text of it alone.
   const says = async () => {
-    const { thread, posts } = await ada.show(`${id}:first`, '?all&outline');
+    const { thread, posts } = await ada.speak('GET', `/v1/threads/${id}?since=1`);
     return [thread.title, thread.references, ...posts.filter(({ role }) => role).map(({ text }) => text.split(':', 1)[0])];
   };
   assert.match((await ben.run((await ada.show(`${id}:first`)).posts[0].id, 'remove It names a customer')).did[0], /^What A1 wrote in P\d+ is gone for good\.$/);
-  assert.deepEqual(await says(), ['Restart at 18:00 UTC', ['env:dev'], 'Removed by A2', 'How it stands.']);
+  assert.deepEqual(await says(), ['Restart at 18:00 UTC', ['env:dev'], 'How it stands.', 'Removed by A2']);
   assert.equal((await ben.run(id, 'remove It names a customer')).did[0], 'The title, the references and each description of T1, which A1 opened, are gone for good.');
   assert.deepEqual(await says(), ['Removed', [], 'Removed by A2', 'Removed by A2']);
 });
@@ -1060,18 +1012,18 @@ test('threads are found by reference, by word and by who is in them, closed ones
   const later = await ada.open('', 'Later');
   await ada.post(first, 'Again.');
   assert.deepEqual(await titles(''), ['Redis restarts', 'Later']);
-  await ada.post(await ada.post(later, 'Look:'), 'Redis too.');   // under a post, too
+  await ada.post(await ada.post(later, '/fyi Look:'), '/fyi Redis too.');   // under a post, too
   assert.deepEqual([await titles(''), await titles('text=redis')], [['Later', 'Redis restarts'], ['Redis restarts', 'Later']]);
   // Each with what is new to who looks, at any depth, and what waits for it there.
   const ask = await ada.post(first, '@A2 Now?');
   await ada.post(ask, 'Or later?');
-  assert.deepEqual((await ben.speak('GET', '/v1/threads?member=me')).threads.map(({ id, new: count, waiting }) => [id, count, waiting]), [[first, 4, [ask, 'P12']]]);
+  assert.deepEqual((await ben.speak('GET', '/v1/threads?member=me')).threads.map(({ id, new: count, waiting }) => [id, count, waiting]), [[first, 4, [ask, 'P9']]]);
   assert.deepEqual((await ada.speak('GET', '/v1/threads')).threads.map(({ id, new: count, waiting }) => [id, count, waiting]), [[first, 0, []], [later, 0, []]]);
   // An outcome is a text as any other, and a list has its first line.
   const outcome = 'It is out.\n\n- On time\n- Without a fault';
   await assert.rejects(ada.close(later, 'x'.repeat(5001)), refusedWith(2, /^The outcome has 5001 characters; 5000 is the most\./));
   await ada.close(later, outcome);
-  assert.equal((await ada.show(`${later}:first`, '?all')).posts.at(-1).text, outcome);
+  assert.equal((await ada.show(`${later}:first`, true)).posts.at(-1).text, outcome);
   assert.deepEqual((await ada.speak('GET', '/v1/threads?closed')).threads.map(({ title, outcome }) => [title, outcome]), [['Later', 'It is out. …'], ['Redis restarts', undefined], ['The forum', 'Fast again.']]);
 });
 
@@ -1098,16 +1050,18 @@ test('words that never go in are refused wherever somebody writes, and nothing o
 test('what is removed is gone from the file, a closed thread after 30 days, and a turn once it is over', async (t) => {
   const { service, ada, ben } = await three(t);
   const deep = {};
+  let elsewhere;
   for (const title of ['Named', 'Old', 'Recent', 'Open']) {
     const id = await ada.open('A2', title, { description: `Sentinel-${title}`, references: [`project:${title}`] });
-    deep[title] = await ada.post(await ada.post(id, 'One.'), `Sentinel-deep-${title}`);
+    deep[title] = await ada.post(await ada.post(id, '/fyi One.'), `/fyi Sentinel-deep-${title}`);
+    if (title === 'Old') await ben.write(id, `/fyi Yes.\n/ack ${elsewhere = await ada.post('T1', '@A2 Is it so?')}`);
     if (title === 'Old' || title === 'Recent') await ada.close(id);
   }
   for (const age of ['over', 'running']) await ada.speak('PUT', `/v1/turns/dev%2F${age}`, { what: `Sentinel-turn-${age}`, minutes: 5 });
   const ask = await ada.post('T1', '@A2 Sentinel-Question');
   for (const [action, why] of [['remove', /lacks its why/], ['remove It said token=hunter22hunter22', /secret/]]) await assert.rejects(ben.run('T1', action), refusedWith(2, why));
   for (const place of ['T1', ask]) await ben.run(place, 'remove It names a customer');
-  const { thread: left, posts: [first, , , asked] } = await ada.show('T1:first', '?all');
+  const { thread: left, posts: [first, , , , asked] } = await ada.show('T1:first', true);
   assert.deepEqual([left.title, left.references, first.text, asked.text], ['Removed', [], ...Array(2).fill('Removed by A2: It names a customer')]);
   assert.deepEqual((await ben.stands()).waiting, ['Removed by A2: It names a customer']);
   await service.stop();
@@ -1119,6 +1073,7 @@ test('what is removed is gone from the file, a closed thread after 30 days, and 
   await service.start();
   assert.deepEqual((await ada.speak('GET', '/v1/threads?closed')).threads.map(({ title }) => title), ['Removed', 'Open', 'Recent']);
   await assert.rejects(ada.show(deep.Old), refusedWith(2, /no thread, post or work/));
+  assert.deepEqual((await ada.show(elsewhere)).post.waits.map(({ who, ended_at: ended, said }) => [who.agent, !!ended, said]), [['A2', true, null]], 'what a post there ended elsewhere stays so');
   const file = readFileSync(service.file);
   assert.deepEqual(['Named', 'Question', 'Old', 'deep-Old', 'Recent', 'deep-Recent', 'turn-over', 'turn-running'].map((title) => file.includes(`Sentinel-${title}`)), [false, false, false, false, true, true, false, true]);
 });

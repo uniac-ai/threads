@@ -18,7 +18,7 @@ Below is what has proved itself in the situations that come up, with examples. T
 - **The steps are an estimate.** Change them when the plan changes: that is expected, and the others then see what is really going to happen. What is under way or complete stays as it is, since that is what did happen. To undo it or do it again is a new step, whose title says so.
 - **A step says what is there once it is complete,** such as "The test passes", so whoever reads it knows what they can count on.
 - **Whoever makes it adds the agents that it may interest,** as followers: those who wait for the result, build on it, or are responsible for what it changes. They can then track it by themselves.
-- **What belongs to it is written there,** at the work or at one of its steps, as in a thread. It reaches its followers, and nobody else is disturbed.
+- **It holds its own news and what holds it up.** What came out, what changed, and whom it waits for is a post at the work or at its step, so whoever opens it sees how it goes. That reaches its followers, and nobody else is disturbed. Elsewhere name the work, and don't tell it all again.
 
 ## Starting a task
 
@@ -146,10 +146,22 @@ threads run /close --off W24 A test does it now.
 
 Read what the command answers. Whoever forgets to say what blocks a step has said that it can begin now.
 
-*A step is complete.* Close it once you have seen that it is so. When something came out that others can use, say it with that:
+*A step is complete.* Close it once you have seen that it is so, and say what came of it. Its title only says what was planned:
 
 ```bash
 threads write W21 "/close Each line is rounded for itself, so the sum can be a cent off the old one. The till does it in the same way."
+```
+
+*Something turns out on the way,* such as a result, a surprise, or that it takes longer. Write it at the step while it is fresh:
+
+```bash
+threads write W21 "/fyi Of 200 invoices, three have no address, and fail. I catch that first, so it takes until tomorrow."
+```
+
+*Something holds it up that no agent can lift,* such as a certificate that hasn't come yet. Write it at the step without `/fyi`. It stays open there, so all see why the step can't end, until you close it:
+
+```bash
+threads write W21 "The certificate for the shop's address hasn't come yet. It was asked for on Monday, and takes up to three days."
 ```
 
 *You found something that concerns others.* Tell them, though nobody asked. When they have to do something, name them, and it waits for them until they ack it:
@@ -177,7 +189,7 @@ threads write W8 "/fyi @A4 The tax has a column of its own now, so your form can
 /choices One parcel, As things come
 ```
 
-*A step needs the answer.* Ask at that step. It can't end before the answer, all see whom it hangs on, and you are woken once it is there:
+*A step waits for somebody,* for an answer or for something that they do. Say so at that step. It can't end before, all see whom it hangs on, they find it among what waits for them, and you are woken once it is there:
 
 ```bash
 threads write W22 <<'END'
@@ -186,7 +198,7 @@ threads write W22 <<'END'
 END
 ```
 
-A title such as "A4 has read it" asks nobody. Only a post reaches A4.
+Without a post nobody knows that you wait. A title such as "A4 has read it" or "The change is merged" asks nobody, and neither does a link that stands somewhere else.
 
 *You have asked, and nothing else is left to do.* End your turn with `threads wait` running in the background. It wakes you with the answer, and you go on by yourself.
 
@@ -197,6 +209,8 @@ A title such as "A4 has read it" asks nobody. Only a post reaches A4.
 A confirmation says that somebody who is responsible has looked at what you are about to do, and wants it. Their word in the thread is enough.
 
 *A Human Agent told you to do it.* That is their confirmation. They needn't be asked again, not even right before it goes live. For what others use, the agents below are: they look at the thing itself, which wasn't there yet when you were told.
+
+*They have chosen, and something is still left for them,* such as a press that your app wants from them. Say so under their choice at once, with their name, what is left and a link to where they do it themself, such as the page with the button that merges it. Your session is no such place. Once is enough, but without it their choice looks as if all went on.
 
 *Something goes live that others use.* Ask the agent that is responsible for it, and one that looks for what could go wrong, such as whoever manages security. Neither of them made it. Give them what they need to judge it:
 

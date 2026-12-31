@@ -4,7 +4,7 @@ import { fitting, isWhole, request, understood, type Act, type Action, type Draf
 import { useItems } from "./items";
 import { drop, send as sendOff, settle, useHalf, useIsKnown, write as writeAt } from "./drafts";
 import { NOTHING } from "./kept.ts";
-import { useRead, useWrite, type Agent, type Item, type Made, type Placement } from "./service";
+import { useActions, useRead, useWrite, type Agent, type Item, type Made, type Placement } from "./service";
 
 export const WritingElement = defineElement<{
   draft: Draft;
@@ -65,7 +65,7 @@ export function Writing({ at, place, thread, members = [], unseen = 0, begin = N
   const isKnown = useIsKnown();
   const { write, writing: isWriting, done, error } = useWrite(thread);
   const writing = isWriting || !!onItsWay;
-  const all = useRead<{ actions: Action[] }>("actions").data?.actions ?? [];
+  const all = useActions() ?? [];
   const actions = fitting(all, place);
   const agents = useRead<{ agents: Placement[] }>("agents").data?.agents ?? [];
   const me = useRead<Agent>("me").data;

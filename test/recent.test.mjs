@@ -9,7 +9,7 @@ async function two(t) {
   const [ada, ben] = ['ada', 'ben'].map((name) => session(service, name));
   for (const one of [ada, ben]) await one.stands();
   // Each in short: how it is called, how much is new and what waits there, and how it is kept.
-  const recent = async (one) => (await one.speak('GET', '/v1/recent')).recent.map(({ id, title, new: news, waiting, pinned, group }) => [id, title, news, ...waiting, ...(pinned ? ['pinned'] : []), ...(group ? [`in ${group}`] : [])]);
+  const recent = async (one) => (await one.speak('GET', '/v1/inbox')).recent.map(({ id, title, new: news, waiting, pinned, group }) => [id, title, news, ...waiting, ...(pinned ? ['pinned'] : []), ...(group ? [`in ${group}`] : [])]);
   return { ada, ben, recent, begin: (one, given) => one.run(undefined, `/WorkCreate ${given}`).then(({ works: [{ id }] }) => id) };
 }
 
@@ -27,7 +27,7 @@ test('one list has the open threads and works that an agent is part of, what mov
   const there = await ada.post('W2', '@A2 And this line?');
   assert.deepEqual((await recent(ben))[0], ['W1', 'Show the tax', 2, there]);
   await ada.run('W2', 'close --all');
-  const [{ work: now, moved_at: moved }, { work: none }] = (await ben.speak('GET', '/v1/recent')).recent;
+  const [{ work: now, moved_at: moved }, { work: none }] = (await ben.speak('GET', '/v1/inbox')).recent;
   assert.deepEqual([now.turn.map(({ id }) => id), now.agent.agent, moved >= now.moved_at, none], [['W3'], 'A1', true, undefined]);
 
   // Whoever follows one step alone has that one in the list, and whoever leaves has it no more, nor has anybody what ended.
@@ -72,7 +72,7 @@ test('an agent puts a thread into a group that another one has, which sees who d
   for (const wrong of ['--for A2', '--for A2 --off']) await assert.rejects(ada.run(thread, `group ${wrong}`), refusedWith(2, /Say in which group/));
 
   assert.deepEqual((await ada.run(thread, 'group --for A2 Autumn')).did, ['T1 stands under Autumn in the list of A2.']);
-  const seen = async () => (await ben.speak('GET', '/v1/recent')).recent.filter(({ id }) => id === thread).map(({ group, grouped_by: by }) => [group, by?.agent])[0];
+  const seen = async () => (await ben.speak('GET', '/v1/inbox')).recent.filter(({ id }) => id === thread).map(({ group, grouped_by: by }) => [group, by?.agent])[0];
   assert.deepEqual([await seen(), (await recent(ada)).flatMap(([, , , ...kept]) => kept)], [['Autumn', 'A1'], []]);
   // Where an agent has put something itself, it stays.
   await ben.run(thread, 'group Winter');

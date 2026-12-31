@@ -30,6 +30,9 @@ export const Ends = ({ post: { id, yours }, writes, onRun }: Runs & { post: Post
 /** Whom something waits for, in a line where nothing is pressed. */
 export const WaitsFor = ({ agents, me }: { agents: Agent[]; me: Me }) => agents.length > 0 && <Quiet>waits for {agents.map((who) => short(who, me)).join(", ")}</Quiet>;
 
+/** How a post stands while it is open: whom else it waits for, or that somebody has to close it. That it waits for the person is told by its color. */
+export const Open = ({ post: { item, waits }, me }: { post: Pick<Post, "item" | "waits">; me: Me }) => (item && !item.ended_at ? <span className="open">Open</span> : <WaitsFor agents={awaited({ waits }).filter(({ agent }) => agent !== me?.agent)} me={me} />);
+
 /** A post in a list: how it begins or where a word stands in it, who wrote it, when, and in which thread. */
 export const PostRow = ({ post: { id, opens, agent, at, in: within, under, waits }, me }: { post: Extract<Listed, { kind: "post" }>; me: Me }) => (
   <Row place={id} title={<Words text={opens} />} marks={<WaitsFor agents={awaited({ waits })} me={me} />}><Quiet>{by(agent, me)}, <Time at={at} />, in {within ?? under}</Quiet></Row>

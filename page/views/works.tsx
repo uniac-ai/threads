@@ -43,7 +43,7 @@ export function Now({ work, me }: { work: Work; me: Me }) {
   const [first, ...more] = turn.filter((one) => one.id !== id);
   if (!first) return state === "free" && count ? <>All steps are done</> : null;
   const { who, stands, title } = first;
-  return <>{stands ? <>Blocked by <Number id={first.id} />, which {stands}</> : title ? <>Now: {title}</> : <>Waits for {who.map((one) => short(one, me)).join(", ")} at <Number id={first.id} /></>}{more.length > 0 && `, and ${more.length} more`}</>;
+  return <>{stands ? <>Blocked by <Number id={first.id} />, which {stands}</> : title ? <>Now: {title}</> : who.length ? <>Waits for {who.map((one) => short(one, me)).join(", ")} at <Number id={first.id} /></> : <><Number id={first.id} /> is open</>}{more.length > 0 && `, and ${more.length} more`}</>;
 }
 
 /** Whether a work is completed, can go on, is to do, or was called off. */
