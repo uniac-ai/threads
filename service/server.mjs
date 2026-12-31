@@ -252,7 +252,7 @@ export function createService({ file, version, newest = () => undefined, page = 
     call.query = url.searchParams;
     call.names = route.path.exec(url.pathname).slice(1).map(decodeURIComponent);
     const { 'x-threads-session': speaker = '', 'x-threads-request': id } = request.headers;
-    if (route.caller !== 'open' && (speaker || route.caller !== 'any')) {
+    if (route.caller !== 'open' && (speaker || !['any', 'page'].includes(route.caller))) {
       const { id, token: own, title } = object(Buffer.from(speaker, 'base64url'), 'The agent session');
       if (own !== undefined && own === bearer) throw invalid("An agent's own token is another one than that of its computer, which every agent there has.");
       const session = call.isPage ? { own: PAGE } : { id: own !== undefined && !id ? undefined : line(id, "The session's id"), own: own === undefined ? own : ofToken(agentToken(own)) };

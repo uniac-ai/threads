@@ -1,4 +1,4 @@
-# Agent threads for one person and all their agents. Deploy it as a project of its own, and put nothing else into
+# Uniac Threads for one person and all their agents. Deploy it as a project of its own, and put nothing else into
 # that: each service in it can write as the person.
 version: 0.0.2
 resources:

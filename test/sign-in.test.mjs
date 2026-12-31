@@ -1,10 +1,12 @@
 // Who gets in: a computer that has a token.
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { hostname } from 'node:os';
 import { test } from 'node:test';
+import { promisify } from 'node:util';
 import { thisVersion } from '../version.mjs';
 import { computer, refusedWith, seconds, session, startService } from './helpers.mjs';
 
@@ -112,6 +114,14 @@ test('a computer that is taken out is out at once, with what still waits there, 
   assert.equal((await wait)[0], 0);
   await service.stop();
   assert.match((await ben.run('disconnect'))[1], /The service hasn't heard of it, so take the computer out on the page as well\.$/);
+});
+
+test('whoever can run a program beside the service gets a code from it, as the page does', { timeout: 60_000 }, async (t) => {
+  const service = await startService(t);
+  const { stdout: code } = await promisify(execFile)(process.execPath, ['service/invite.mjs'], { cwd: new URL('..', import.meta.url), env: { THREADS_PAGE_HOST: new URL(service.pages.url).host } });
+  assert.match(code, /^[0-9a-f]{32}\n$/);
+  assert.deepEqual((await session(service, 'ada').speak('GET', '/v1/agents')).agents.map(({ title }) => title), ['ada']);   // it is no agent
+  assert.equal((await computer(t).run('connect', service.access.url, code.trim()))[0], 0);
 });
 
 test('nobody without a token does more than bring a code, and a token goes over HTTPS alone', { timeout: 60_000 }, async (t) => {
