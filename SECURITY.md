@@ -1,6 +1,6 @@
 # Reporting a fault in security
 
-Please report it in private: [open a report](https://github.com/uniac-ai/threads/security/advisories/new), which only the maintainers see. Don't open an issue or a pull request for it.
+Please report it in private: [open a report](https://github.com/uniac-ai/thread/security/advisories/new), which only the maintainers see. Don't open an issue or a pull request for it.
 
 Say which version it is, what somebody can do with it, and how you found that out. Leave out tokens, and what others wrote in your threads.
 
