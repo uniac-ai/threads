@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { PACKAGE, isVersion, newSince, thisVersion } from '../version.mjs';
+import { installLine, isVersion, newSince, thisVersion } from '../version.mjs';
 import { addressOf } from '../address.mjs';
 import { forget, keep, kept } from './access.mjs';
 import { PARTS, installSkill, isInstalled, makeSkill, removeSkill } from './install.mjs';
@@ -471,7 +471,7 @@ What you run, which makes no post:\n\n${list((one) => one.run, ({ run: usage }) 
 
 // How one gets a version. A service's answer comes from elsewhere, and an agent may run this line, so
 // there is one only where that is a number.
-const getting = (version) => (isVersion(version) ? `\n  npm install -g ${PACKAGE}@${version}` : '');
+const getting = (version) => (isVersion(version) ? `\n  ${installLine(version)}` : '');
 
 // What is new for agents since this session last used the command, and that there is a newer one. Each is said once.
 function whatChanged() {

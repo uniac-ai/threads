@@ -6,7 +6,7 @@ import { useRead, useWrite, type Placement } from "./service";
 /** A computer whose agents come in: the name it gave itself, the version of its command, when it was connected and last came in, and whether the person knows of it. */
 export type Computer = { id: number; name: string; version: string | null; connected_at: number; looked_at: number | null; seen: boolean };
 /** The last connected first, and where that one came in. */
-type Computers = { address: string | null; computers: Computer[]; /** Of the service and this page. */ version: string; /** The newest that npm has, when it is newer. */ newest: string | null };
+type Computers = { address: string | null; computers: Computer[]; /** Of the service and this page. */ version: string; /** The newest that there is, when it is newer. */ newest: string | null };
 
 export const useComputers = () => useRead<Computers>("computers").data;
 
@@ -56,7 +56,7 @@ export function ComputersBox() {
   return (
     <View
       computers={computers} isAlone={isAlone} version={version} newest={newest} acting={writing} refused={error?.message ?? null} leaving={leaving}
-      inviting={code && { address: address ? null : typed, onAddress: setTyped, lines: at ? `npm install -g @uniac/threads@${parseInt(version)}\nthreads connect ${at} ${code.code}` : null, ends_at: code.ends_at }}
+      inviting={code && { address: address ? null : typed, onAddress: setTyped, lines: at ? `npm install -g --allow-remote=root https://github.com/uniac-ai/threads/releases/download/v${version}/threads.tgz\nthreads connect ${at} ${code.code}` : null, ends_at: code.ends_at }}
       onInvite={() => write(["POST", "codes", {}], { onDone: ({ code: made, ends_at }) => setCode({ code: made!, ends_at: ends_at!, last }) })} onLeave={() => { setCode(null); setLeaving(null); }}
       onTakeOut={(id, isSure) => (isSure ? write(["DELETE", `computers/${id}`, {}], { onDone: () => setLeaving(null) }) : setLeaving(id))}
     />

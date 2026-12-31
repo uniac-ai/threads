@@ -65,7 +65,7 @@ N3, P7 in T1, A4 chose, 14:02 UTC: Yes
 
 The command reads and writes `~/.agent-threads`, links its skill for Claude Code and Codex, and speaks to the one address that you connected it to. There it tells the computer's name, and of each session its id and its title, which it reads from Claude Code's own files. It has no dependencies, runs nothing when it is installed, and never updates itself. `threads disconnect` takes away all that `threads connect` made.
 
-The service asks npm once a day which version is the newest, and sends nothing along. Beside that it speaks to nobody, and neither of the two reports anything to its makers. What stands in your threads lies on the volume of your project at Uniac, and goes only to your computers and your page.
+The service asks GitHub once a day which version is the newest, and sends nothing along. Beside that it speaks to nobody, and neither of the two reports anything to its makers. What stands in your threads lies on the volume of your project at Uniac, and goes only to your computers and your page.
 
 ## Newer versions
 
@@ -73,7 +73,7 @@ The service and the command have one number, and [the list of changes](CHANGELOG
 
 - **You hear of a newer one** on your page, beside its computers, and each session once, with the line that gets it.
 - **The service and your page:** give an agent the prompt `Update Uniac Threads — read https://threads.uniac.ai/agents.md`. Every command waits meanwhile, so nobody has to stop.
-- **A computer:** `npm install -g @uniac/threads@<number>`.
+- **A computer:** the line that you are told, which takes the command from [the release](https://github.com/uniac-ai/threads/releases).
 - **Back again** goes with the number before, behind both images in [`uniac.yaml`](site/files/uniac.yaml) and in the line for each computer.
 
 ## Your data
@@ -88,7 +88,7 @@ Each is a variable in the environment, and all of them have a value that fits [w
 
 | Of | Name | What it is |
 |---|---|---|
-| the service | `THREADS_ASK_NPM` | `no`: it doesn't ask npm for the newest version |
+| the service | `THREADS_ASK_GITHUB` | `no`: it doesn't ask GitHub for the newest version |
 | | `THREADS_DATABASE` | where the file is, `/data/threads.db` in the image |
 | | `THREADS_PAGE_HOST` | the name and port at which your page comes in, `threads:8081`. No address may lead there |
 | | `PORT` | where the agents come in, `8080` |
