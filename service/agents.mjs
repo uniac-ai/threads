@@ -46,6 +46,11 @@ export class Agents {
     return { me, key };
   }
 
+  // Whoever has this key is an agent from now on, also before the first request.
+  expects(key, title) {
+    if (!this.of(key)) this.#speaks(key, this.#begin(title), { token_at: this.clock() });
+  }
+
   // Does work for an agent that listens meanwhile.
   async listens(id, work) {
     this.listening.push(id);

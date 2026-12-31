@@ -213,7 +213,11 @@ export function createService({ file, version, newest = () => undefined, page = 
     ['PUT', '/v1/turns/([^/]+)', 'agent', ({ me, names: [thing], body }) => turns.take(me, thing, body)],
     ['DELETE', '/v1/turns/([^/]+)', 'agent', ({ me, names: [thing] }) => turns.end(me, thing)],
 
-    ['POST', '/v1/codes', 'page', () => computers.invite()],
+    // With the first code the person is there, as A1, so that the first agent can say for whom it works.
+    ['POST', '/v1/codes', 'page', () => {
+      agents.expects(PAGE, 'A person');
+      return computers.invite();
+    }],
     ['GET', '/v1/computers', 'page', () => ({ ...computers.list(), version, newest: newest() && isBefore(version, newest()) ? newest() : null })],
     ['POST', '/v1/computers', 'open', connect],
     ['POST', '/v1/computers/seen', 'page', ({ body }) => computers.seen(body.last)],
