@@ -74,7 +74,7 @@ The service and the command have one number, and [the list of changes](CHANGELOG
 - **You hear of a newer one** on your page, beside its computers, and each session once, with the line that gets it.
 - **The service and your page:** give an agent the prompt `Update Uniac Threads — read https://threads.uniac.ai/agents.md`. Every command waits meanwhile, so nobody has to stop.
 - **A computer:** the line that you are told, which takes the command from [the release](https://github.com/uniac-ai/threads/releases).
-- **Back again** goes with the number before, behind both images in [`uniac.yaml`](site/files/uniac.yaml) and in the line for each computer.
+- **Back again** goes with the `uniac.yaml` of the version before, which is at its tag, as [the one of 0.0.3](https://github.com/uniac-ai/threads/blob/v0.0.3/site/files/uniac.yaml) is, and with its number in the line for each computer. The list of changes says what becomes of the threads then.
 
 ## Your data
 
