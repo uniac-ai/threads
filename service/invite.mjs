@@ -1,5 +1,5 @@
 // Prints a code that lets one computer in, once and for ten minutes, as "Connect a computer" on the page does:
-// uniac exec threads -- node service/invite.mjs. Whoever can run it here can write as the person anyway.
+// uniac ssh threads node service/invite.mjs. Whoever can run it here can write as the person anyway.
 import { request } from 'node:http';
 import { thisVersion } from '../version.mjs';
 

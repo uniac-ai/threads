@@ -54,7 +54,7 @@ that begins with `https://`. Once `threads` is healthy, put its address into thi
 line:
 
 ```sh
-threads connect <address of threads> "$(uniac exec threads --project uniac-threads -- node service/invite.mjs)"
+threads connect <address of threads> "$(uniac ssh threads --project uniac-threads node service/invite.mjs)"
 ```
 
 The service gives a code that works once and for ten minutes, and with it this
