@@ -1,0 +1,9 @@
+import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+import { cx } from "@uniac/view-system";
+import { Check, RotateCw, Undo2 } from "lucide-react";
+import { Button } from "./button";
+export function DraftBar({ changes, valid, applying, error, onDiscard, onApply, restarts = false, notice = null, className, }) {
+    if (changes.length === 0)
+        return null;
+    return (_jsx("div", { className: cx("ui-draftbar", className), children: _jsxs("div", { className: "flex flex-col gap-2", children: [_jsxs("div", { className: "flex items-center gap-2", children: [_jsx("span", { className: "ui-draftbar__label", children: "Pending changes" }), _jsxs("span", { className: "ui-draftbar__count ml-auto", children: [changes.length, " ", changes.length === 1 ? "change" : "changes"] })] }), _jsx("div", { className: "flex flex-col", children: changes.map((change) => (_jsxs("div", { className: "ui-draftbar__row flex items-center gap-2 py-1.5", children: [_jsx("span", { className: "ui-draftbar__change-label", children: change.label }), _jsx("span", { className: "ui-draftbar__value ml-auto", children: change.before === null ? change.after : `${change.before} → ${change.after}` })] }, change.key))) }), notice && _jsx("p", { className: "ui-draftbar__notice", children: notice }), error && _jsx("p", { className: "ui-draftbar__error", children: error }), _jsxs("div", { className: "flex gap-2", children: [_jsx(Button, { size: "sm", variant: "secondary", icon: _jsx(Undo2, {}), label: "Discard draft", tooltip: false, className: "flex-1", disabled: applying, onClick: onDiscard, children: "Discard draft" }), _jsx(Button, { size: "sm", variant: "primary", icon: restarts ? _jsx(RotateCw, {}) : _jsx(Check, {}), label: restarts ? "Restart" : "Apply changes", tooltip: false, className: "flex-1", disabled: !valid || applying, onClick: onApply, children: restarts ? "Restart" : "Apply changes" })] })] }) }));
+}

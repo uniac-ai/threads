@@ -1,0 +1,22 @@
+import type { MouseEvent, ReactNode } from "react";
+export type ButtonProps = {
+    variant?: "primary" | "secondary" | "danger" | "share" | "ghost";
+    size?: "xs" | "sm" | "md" | "lg";
+    icon?: ReactNode;
+    label?: string;
+    active?: boolean;
+    pressed?: boolean;
+    expanded?: boolean;
+    flat?: boolean;
+    plain?: boolean;
+    disabled?: boolean;
+    type?: "button" | "submit";
+    onClick?: (event: MouseEvent<HTMLButtonElement>) => void;
+    className?: string;
+    children?: ReactNode;
+    tooltip?: boolean;
+    tooltipSide?: "above" | "right";
+    tooltipDelayMs?: number;
+    quiet?: boolean;
+};
+export declare function Button({ variant, size, icon, label, active, pressed, expanded, flat, plain, disabled, type, onClick, className, children, tooltip, tooltipSide, tooltipDelayMs, quiet, }: ButtonProps): import("react/jsx-runtime").JSX.Element;

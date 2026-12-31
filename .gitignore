@@ -1,0 +1,5 @@
+node_modules/
+.uniac/
+*.db
+*.db-*
+page/built/

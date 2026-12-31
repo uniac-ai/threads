@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "types": [],
+    "allowJs": true,
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "@uniac/view-system": ["./kit/uniac-view-system/index"],
+      "@uniac/ui-neo": ["./kit/uniac-ui-neo/index"],
+      "@uniac/ui-neo/editor": ["./kit/uniac-ui-neo/editor/index"],
+      "@uniac/ui-neo/css": ["./kit/uniac-ui-neo/css/index.css"]
+    }
+  },
+  "include": ["page.tsx", "assets.d.ts"]
+}

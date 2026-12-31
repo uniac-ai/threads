@@ -1,0 +1,67 @@
+name: Test
+on:
+  pull_request:
+  push: { branches: [main] }
+  workflow_call:          # a release begins with all of this
+    outputs:
+      command: { description: "The packed command, by the number of its artifact", value: "${{ jobs.command.outputs.id }}" }
+permissions:
+  contents: read
+env:
+  NODE: 26.15.1
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      matrix: { node: [22.18.0, 24, 26] }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "${{ matrix.node }}", package-manager-cache: false }
+      - run: npm test
+  # It runs beside people's agents and tokens. So it is packed on a machine where no package of the page
+  # ever ran, and whoever takes it asks for this very artifact, which another one can't stand in for.
+  command:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs: { id: "${{ steps.kept.outputs.artifact-id }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "${{ env.NODE }}", package-manager-cache: false }
+      - name: A release has its own number, and comes from main
+        if: github.ref_type == 'tag'
+        run: |
+          [ "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")" ]
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - run: mkdir out && npm pack --ignore-scripts --pack-destination out
+      - id: kept
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: command, path: out, if-no-files-found: error, retention-days: 1 }
+  build:
+    needs: command
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "${{ env.NODE }}", package-manager-cache: false }
+      - name: The page
+        working-directory: page
+        run: npm ci --ignore-scripts && npm run build && npm run check && npm test
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { artifact-ids: "${{ needs.command.outputs.id }}", path: out }
+      # The files keep the time of the commit, so whoever builds it again gets the same image.
+      - name: The image, for both processors
+        run: |
+          docker buildx create --use --driver docker-container --driver-opt image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          docker buildx build --platform linux/amd64,linux/arm64 --provenance=false --output type=oci,dest=out/image.tar,rewrite-timestamp=true .
+      - name: Both work together
+        run: bash test/release.sh out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: image, path: out/image.tar, if-no-files-found: error, retention-days: 1 }
