@@ -8,7 +8,7 @@ Versions with the same first number work together.
 - The threads come there by themselves when the service starts for the first time: each thread, post, work and question with its number, each computer, and what waits for whom. The service answers once all of it is there and was compared. While that lasts, commands wait.
 - `uniac.yaml` has the new service, so take that file anew, as the prompt for a newer version does. The service doesn't start without it, and then everything is as before in the version before.
 - This goes from 0.0.3 on. From 0.0.2, deploy 0.0.3 first.
-- Going back to 0.0.3 brings the threads as they were at the update, since the file stays as it was. It is deleted when the service starts for the first time after 30 days. Until then it also has what you delete in the threads, and `uniac ssh threads --project uniac-threads rm /data/threads.db` deletes it at once.
+- Going back to 0.0.3 brings the threads as they were at the update, since the file stays as it was. Do that for good or for a short look: once something is written there, only one of the two can go on, so this version doesn't start again until you have chosen. Its log says how. The file is deleted when the service starts for the first time after 30 days. Until then it also has what you delete in the threads, and `uniac ssh threads --project uniac-threads rm /data/threads.db` deletes it at once.
 - What a thread says of itself shows works and questions on the page as a post does.
 
 ## 0.0.3

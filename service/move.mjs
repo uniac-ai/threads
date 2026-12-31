@@ -7,6 +7,7 @@ import { openDatabase, tell } from './database.mjs';
 const VERSION = 32;  // of the file, as 0.0.3 has it
 const LOT = 2000;
 const KEPT = 30 * 24 * 60 * 60 * 1000;
+const WENT_ON = 'SELECT 1 FROM (SELECT changed_at AS at FROM posts UNION ALL SELECT made_at FROM places UNION ALL SELECT moved_at FROM works) WHERE at > ?';
 
 const quoted = (names) => names.map((name) => `"${name}"`).join();
 const plain = (columns, rows) => rows.map((row) => JSON.stringify(columns.map(({ name, type }) => {
@@ -51,11 +52,15 @@ export async function move(address, path, { clock = Date.now, log } = {}) {
   let file;
   try {
     const [, at] = /^moved (\d+)$/.exec((await db.sql`SELECT obj_description('moment'::regclass) AS state`)[0].state) ?? [];
+    file = new DatabaseSync(path, { timeout: 10_000 });  // for writing too, so that SQLite puts right what a sudden end left half written
     if (at) {
+      if (file.prepare(WENT_ON).get(Number(at))) {
+        throw new Error(`The threads went on in ${path} after they came to Postgres, so choose which hold. Those in the file: delete the service db and its volume, and deploy again. Those in Postgres: deploy 0.0.3 once more, delete the file there, and deploy this version again.`);
+      }
+      file.close();
       if (Number(at) < clock() - KEPT) for (const end of ['', '-journal', '-wal', '-shm']) rmSync(path + end, { force: true });
       return undefined;
     }
-    file = new DatabaseSync(path, { timeout: 10_000 });  // for writing too, so that SQLite puts right what a sudden end left half written
     const { user_version: version } = file.prepare('PRAGMA user_version').get();
     return await db.write(async (sql) => {
       await sql`SELECT set_config('statement_timeout', '0', true), set_config('idle_in_transaction_session_timeout', '0', true)`;
@@ -85,7 +90,7 @@ export async function move(address, path, { clock = Date.now, log } = {}) {
       return counts;
     });
   } finally {
-    file?.close();
+    if (file?.isOpen) file.close();
     await db.close();
   }
 }

@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { move } from '../service/move.mjs';
 import { ownDatabase, session, startService } from './helpers.mjs';
 
-const NOW = Date.UTC(2027, 0, 1);
+const NOW = Date.UTC(2027, 0, 1, 1);  // after all that is in the file
 
 function fileOf(t, more = '') {
   const folder = mkdtempSync(join(tmpdir(), 'threads-'));
@@ -39,6 +39,20 @@ test('all goes on in Postgres as it was in the file, and comes there once', asyn
   assert.deepEqual([await ada.open(), await ada.post('T2', 'One more.')], ['T3', 'P8']);
   assert.match((await ada.post('T2', '/WorkCreate {title: "Another one"}')), /^P9$/);
   assert.deepEqual((await page.speak('GET', '/v1/computers')).computers.map(({ id }) => id), [2, 1]);
+});
+
+test('a file that somebody went on with stays, and nothing starts until they have said which threads hold', async (t) => {
+  const database = await ownDatabase(t);
+  const [came, on] = [fileOf(t), "strftime('%s', '2027-01-02') * 1000"];
+  await move(database, came, { clock: () => NOW });
+  assert.equal(await move(database, fileOf(t, `UPDATE agents SET looked_at = ${on}`), { clock: () => NOW }), undefined);  // only read there
+  for (const change of [`UPDATE posts SET changed_at = ${on}`, `INSERT INTO places (maker, made_at) VALUES (1, ${on})`, `UPDATE works SET moved_at = ${on}`]) {
+    const path = fileOf(t, change);
+    for (const days of [1, 31]) {
+      await assert.rejects(move(database, path, { clock: () => NOW + days * 24 * 60 * 60 * 1000 }), /went on in .* after they came/);
+      assert.ok(existsSync(path));
+    }
+  }
 });
 
 test('what a sudden end left half written in the file is not there', async (t) => {
