@@ -38,7 +38,7 @@ export class Threads {
   // too. Whoever asked there or was asked is told, also outside the thread. Gives what ended so.
   close(me, id, outcome, all) {
     const post = this.posts.write(me, id, words.text(outcome, 'The outcome'));
-    const ended = this.posts.endBelow(me, { id, name: this.places.nameOf(id) }, post, all, `threads write ${this.places.nameOf(id)} "/close --all <outcome>"`);
+    const ended = this.posts.endBelow(me, { id, name: this.places.nameOf(id) }, post, all, `thread write ${this.places.nameOf(id)} "/close --all <outcome>"`);
     this.db.prepare('UPDATE threads SET outcome = ? WHERE id = ?').run(post, id);
     for (const agent of this.posts.named(post)) this.posts.notify(post, agent, false);
     return { post, ended };

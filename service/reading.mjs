@@ -262,7 +262,7 @@ export class Reading {
   #numbered(me, number, which) {
     const one = this.places.notification(me, number);
     if ((one.kind === 'waits') === (which === 'waiting')) return one;
-    throw conflict(which === 'waiting' ? `N${number} is an update, and doesn't wait for you: threads run /clear N${number}` : `N${number} waits for you: threads run /ack N${number}`);
+    throw conflict(which === 'waiting' ? `N${number} is an update, and doesn't wait for you: thread run /clear N${number}` : `N${number} waits for you: thread run /ack N${number}`);
   }
 
   // Ends updates in an agent's inbox, each as far as it was shown. What isn't told in them stays.
@@ -271,10 +271,10 @@ export class Reading {
     const lines = named.filter(({ kind }) => kind);
     const none = names.length === 1 && names[0] !== 'all' && names[0].toUpperCase();
     for (const one of lines) this.#clear(me, one);
-    const more = hidden ? ` You weren't shown ${hidden} more: threads read me` : '';
+    const more = hidden ? ` You weren't shown ${hidden} more: thread read me` : '';
     if (lines.length) return `${first(lines.map(({ number, place }) => (number ? N(number) : this.places.nameOf(place))))} ${lines.length > 1 ? 'are' : 'is'} cleared.${more}`;
     const waits = none && this.named(me, names, 'waiting').named.some(({ kind }) => kind);
-    return `There is no update${none ? ` for ${none}` : ''}${more ? ' that you were shown' : ''}.${more}${waits ? ` ${none.startsWith('P') || none.startsWith('N') ? 'It' : 'Something there'} waits for you: threads run /ack ${none}` : ''}`;
+    return `There is no update${none ? ` for ${none}` : ''}${more ? ' that you were shown' : ''}.${more}${waits ? ` ${none.startsWith('P') || none.startsWith('N') ? 'It' : 'Something there'} waits for you: thread run /ack ${none}` : ''}`;
   }
 
   #clear(me, { kind, place, until }) {

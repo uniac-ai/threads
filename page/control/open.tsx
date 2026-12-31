@@ -23,7 +23,7 @@ export const OpenElement = defineElement<{
   onKind: (kind: Kind) => void;
   all: ReactNode;
   me: Agent | undefined;
-}, "threads/Open">("threads/Open");
+}, "thread/Open">("thread/Open");
 
 const isReference = (word: string) => /^[a-z]{2,20}:./.test(word);
 const isNumber = (words: string) => /^[tpwa]\d+$/i.test(words);

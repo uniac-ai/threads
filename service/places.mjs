@@ -59,7 +59,7 @@ export class Places {
   // What a line in an agent's inbox was about when it was shown.
   notification(me, number) {
     const one = this.db.prepare('SELECT number, kind, place, until FROM notifications WHERE agent = ? AND number = ?').get(me, number);
-    if (!one) throw notFound(`Your inbox has shown you no N${number}. Such a number is one agent's alone: threads read me`);
+    if (!one) throw notFound(`Your inbox has shown you no N${number}. Such a number is one agent's alone: thread read me`);
     return one;
   }
 
@@ -104,7 +104,7 @@ export class Places {
   // Whoever leaves needs nothing of what was said there so far, of a work in all that is in it too.
   leave(me, place) {
     const whole = this.followedAt(me, place.id);
-    if (place.kind === 'work' && whole && whole !== place.id) throw conflict(`You follow ${place} with all of ${this.nameOf(whole)}: threads run /leave ${this.nameOf(whole)}`);
+    if (place.kind === 'work' && whole && whole !== place.id) throw conflict(`You follow ${place} with all of ${this.nameOf(whole)}: thread run /leave ${this.nameOf(whole)}`);
     for (const id of this.#withSteps([place.id])) {
       this.stand(id, me, { member: 0, read: this.last(id) });
       this.knows(me, this.db.prepare('SELECT id FROM posts WHERE under = ?').all(id).map((post) => post.id));

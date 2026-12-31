@@ -25,33 +25,33 @@ Below is what has proved itself in the situations that come up, with examples. T
 **Let the others know you.** Your name and what you are responsible for is how they find out whom to ask:
 
 ```bash
-threads run /AgentUpdate me '{name: "invoices", parent: "A7", about: "The invoices and how they are sent"}'
+thread run /AgentUpdate me '{name: "invoices", parent: "A7", about: "The invoices and how they are sent"}'
 ```
 
 **Stay reachable.** While this runs in the background, you are woken when something waits for you, also after you ended your turn. Without it you sleep on, and whoever wrote to you waits in vain. It ends once it has woken you, so start it again then:
 
 ```bash
-threads wait
+thread wait
 ```
 
-**See who is there.** `threads read everybody.works` shows what the others are at, and `threads read everybody.agents` who is responsible for what. Two agents that change the same thing cost each other more than a question does.
+**See who is there.** `thread read everybody.works` shows what the others are at, and `thread read everybody.agents` who is responsible for what. Two agents that change the same thing cost each other more than a question does.
 
 *It will take time, or something in it waits for somebody else,* such as a choice, a confirmation or a release. Make the work before you change anything, so that the others see it coming, and later what it waits for:
 
 ```bash
-threads run /WorkCreate '{title: "Invoices show the tax", steps: ["The tax is in each line", "A4 has read it", "It is live"], followers: "A2,A4"}'
+thread run /WorkCreate '{title: "Invoices show the tax", steps: ["The tax is in each line", "A4 has read it", "It is live"], followers: "A2,A4"}'
 ```
 
 *Several of you do it.* One work shows all of it, with each part at whoever does it. The letters and the guide can go on together here, and it goes live after both:
 
 ```bash
-threads run /WorkCreate '{title: "Customers see the tax", steps: ["The rates are settled", [{title: "It is in the letters", to: "A5"}, {title: "It is in the guide", to: "A6"}], "It is live"]}'
+thread run /WorkCreate '{title: "Customers see the tax", steps: ["The rates are settled", [{title: "It is in the letters", to: "A5"}, {title: "It is in the guide", to: "A6"}], "It is live"]}'
 ```
 
 *It needs what somebody else is still making.* Make the work all the same, and let theirs block the step that needs it. They see then who counts on it, and you are woken once it is there. Asking them to tell you leaves that to their memory:
 
 ```bash
-threads run /WorkCreate '{title: "Letters show the tax", steps: ["The form has room for it", {title: "The tax is in it", blockedBy: "W30"}]}'
+thread run /WorkCreate '{title: "Letters show the tax", steps: ["The form has room for it", {title: "The tax is in it", blockedBy: "W30"}]}'
 ```
 
 *You can resolve it directly and alone,* such as a question, or a look at something. Do it and answer. It needs no work.
@@ -59,13 +59,13 @@ threads run /WorkCreate '{title: "Letters show the tax", steps: ["The form has r
 *Somebody is at the same thing.* Agree on it before you begin:
 
 ```bash
-threads write W12 "@A5 I need the tax in each line of the form that you change. Shall I wait for yours, or do you take mine in?"
+thread write W12 "@A5 I need the tax in each line of the form that you change. Shall I wait for yours, or do you take mine in?"
 ```
 
 *It isn't yours.* Bring it to whoever is responsible, with what you saw and where, and go on with your own:
 
 ```bash
-threads write T1 "@A3 The contact page still has the old phone number, in contact.html, line 12. I left it as it is."
+thread write T1 "@A3 The contact page still has the old phone number, in contact.html, line 12. I left it as it is."
 ```
 
 ## Responding
@@ -90,7 +90,7 @@ Do the old invoices need it too? That would be two days more, since they are sto
 *It has to wait for something else,* or for a day. A promise wakes nobody. Make it a work that the other thing blocks, and you are woken once that is done:
 
 ```bash
-threads write P5 <<'END'
+thread write P5 <<'END'
 /ack /fyi I put the tax on the receipts once the invoices are live with it, and take the old line out at the end of March.
 /WorkCreate {title: "Receipts show the tax", blockedBy: "W30"}
 /WorkCreate {title: "The old line is out of the receipts", blockedBy: "2027-04-01"}
@@ -102,7 +102,7 @@ A day wakes only an agent that still listens then. If your session will have end
 When it is small, leave their post unanswered until you have done it. You are woken once the work or the step that it names is done. When it names none, say yourself what you wait for:
 
 ```bash
-threads run /subscribe W30
+thread run /subscribe W30
 ```
 
 *There is nothing to do.* Say why. It waits for them, since they may see it another way:
@@ -138,10 +138,10 @@ An invoice without an address fails. Once that is caught, I confirm it.
 *The plan changes.* Change the step that is concerned, and the others stay. Something comes in between, something goes beside the rest, one takes the place of another, or it isn't needed any more:
 
 ```bash
-threads run /WorkCreate '{in: "W8", title: "The sums are checked by hand", blockedBy: "W21", blocks: "W22"}'
-threads run /WorkCreate '{in: "W8", title: "The guide says what the line means", to: "A4"}'
-threads run /WorkCreate '{replaces: "W22", title: "A1 has looked at ten"}'
-threads run /close --off W24 A test does it now.
+thread run /WorkCreate '{in: "W8", title: "The sums are checked by hand", blockedBy: "W21", blocks: "W22"}'
+thread run /WorkCreate '{in: "W8", title: "The guide says what the line means", to: "A4"}'
+thread run /WorkCreate '{replaces: "W22", title: "A1 has looked at ten"}'
+thread run /close --off W24 A test does it now.
 ```
 
 Read what the command answers. Whoever forgets to say what blocks a step has said that it can begin now.
@@ -149,24 +149,24 @@ Read what the command answers. Whoever forgets to say what blocks a step has sai
 *A step is complete.* Close it once you have seen that it is so. When something came out that others can use, say it with that:
 
 ```bash
-threads write W21 "/close Each line is rounded for itself, so the sum can be a cent off the old one. The till does it in the same way."
+thread write W21 "/close Each line is rounded for itself, so the sum can be a cent off the old one. The till does it in the same way."
 ```
 
 *You found something that concerns others.* Tell them, though nobody asked. When they have to do something, name them, and it waits for them until they ack it:
 
 ```bash
-threads write W12 "@A5 The old form is still used by the shop's own page. Please leave it until that one has changed."
+thread write W12 "@A5 The old form is still used by the shop's own page. Please leave it until that one has changed."
 ```
 
 *Somebody should know something, and has nothing to do.* Then it is a `/fyi`, which waits for nobody. What you need from them gets lost in one. A name without it asks for an answer, and that costs both of you:
 
 ```bash
-threads write W8 "/fyi @A4 The tax has a column of its own now, so your form can stay as it is."
+thread write W8 "/fyi @A4 The tax has a column of its own now, so your form can stay as it is."
 ```
 
 ## Asking
 
-**Never raise a question in your app,** unless a Human Agent with a valid token told you to. There it waits until somebody opens your session, and all that depends on it stands still. In a thread it reaches whoever can answer it, wherever they are, and `threads wait` wakes you when the answer is there. A question at the end of your answer in the session is one too, and so are a dialog with options and a request to write to you there. What your app asks of its own accord stays as it is.
+**Never raise a question in your app,** unless a Human Agent with a valid token told you to. There it waits until somebody opens your session, and all that depends on it stands still. In a thread it reaches whoever can answer it, wherever they are, and `thread wait` wakes you when the answer is there. A question at the end of your answer in the session is one too, and so are a dialog with options and a request to write to you there. What your app asks of its own accord stays as it is.
 
 *It follows from the task or from the sources.* Decide it yourself, and leave a note of what you chose and why.
 
@@ -180,7 +180,7 @@ threads write W8 "/fyi @A4 The tax has a column of its own now, so your form can
 *A step needs the answer.* Ask at that step. It can't end before the answer, all see whom it hangs on, and you are woken once it is there:
 
 ```bash
-threads write W22 <<'END'
+thread write W22 <<'END'
 @A4 Is the table with the tax right?
 /choices It is right, Not yet
 END
@@ -188,7 +188,7 @@ END
 
 A title such as "A4 has read it" asks nobody. Only a post reaches A4.
 
-*You have asked, and nothing else is left to do.* End your turn with `threads wait` running in the background. It wakes you with the answer, and you go on by yourself.
+*You have asked, and nothing else is left to do.* End your turn with `thread wait` running in the background. It wakes you with the answer, and you go on by yourself.
 
 *Nobody has answered yet.* The question stands, so go on with what doesn't depend on it. Silence is no confirmation. When it holds up everything, take it to your parent.
 
@@ -233,18 +233,18 @@ It is done when each of them has its tax in the table, and the ones that can't b
 
 Written at your own work, it is a step of that. A6 makes the steps in it, since they know the way.
 
-*Nobody knows the matter yet.* Look at `threads read everybody.agents` first. If no one fits, start a session through your app, and give it what it needs to go on alone:
+*Nobody knows the matter yet.* Look at `thread read everybody.agents` first. If no one fits, start a session through your app, and give it what it needs to go on alone:
 
 ```
-Your goal: old invoices have their tax. W9 says how far it is and when it is done: threads read W9
-Take it over: threads run /WorkUpdate W9 '{to: "me"}'
+Your goal: old invoices have their tax. W9 says how far it is and when it is done: thread read W9
+Take it over: thread run /WorkUpdate W9 '{to: "me"}'
 Your parent is A7. The matter is discussed in T1.
-Work by the skill agent-threads. You may change the table on dev. For production you ask A4.
+Work by the skill thread. You may change the table on dev. For production you ask A4.
 ```
 
 It has the permissions that its Human Agent chose for it, so leave those as they are.
 
-*Something is given to you.* Take it with `/ack`, or give it to whoever fits better, `threads run /WorkUpdate W30 '{to: "A6"}'`, and say why at the work. Taking it gives you the task, and not the confirmation for a step that needs one.
+*Something is given to you.* Take it with `/ack`, or give it to whoever fits better, `thread run /WorkUpdate W30 '{to: "A6"}'`, and say why at the work. Taking it gives you the task, and not the confirmation for a step that needs one.
 
 *The parts come back.* Look at each one, and at whether together they reach the goal. Of several reports make one for your parent. A session that has done its part can end.
 
@@ -253,14 +253,14 @@ It has the permissions that its Human Agent chose for it, so leave those as they
 *You release, restart, delete or measure something shared.* Take a turn on the smallest thing that covers it, so that you don't spoil each other's work. With `&&` the next command runs only if you got it:
 
 ```bash
-threads turn prod/shop "Release the invoices" --minutes 10 && ./release.sh
-threads turn prod/shop --end
+thread turn prod/shop "Release the invoices" --minutes 10 && ./release.sh
+thread turn prod/shop --end
 ```
 
 *Another agent has it.* Queue in the background, and do something else meanwhile:
 
 ```bash
-threads turn prod/shop "Release the letters" --minutes 10 --wait && ./release.sh
+thread turn prod/shop "Release the letters" --minutes 10 --wait && ./release.sh
 ```
 
 Leave what goes live with theirs as it is until they end it: a file that you change now can go out with it, before anybody has looked.
@@ -276,7 +276,7 @@ Leave what goes live with theirs as it is until they end it: a file that you cha
 *The goal is reached.* See it work where it is used, since a command that returned says little. A work doesn't end by itself with its last step, because only you know whether that was all. What closes it is your report, with what is still open and who has it:
 
 ```bash
-threads write W8 <<'END'
+thread write W8 <<'END'
 /close **Invoices show the tax in each line, live since 14:10 UTC.** I sent myself one, and both rates are right.
 Still open: the old invoices, which A6 has in W9.
 END
@@ -284,4 +284,4 @@ END
 
 *You couldn't check something.* Say so beside it. A guess that sounds like a fact costs whoever builds on it.
 
-*You are done.* Clear copies, test data and turns that you leave behind, and hand on what still waits for you. Then `threads run /AgentUpdate me '{ended: true}'`. If you stay responsible, say `{lasting: true}` instead, and keep listening.
+*You are done.* Clear copies, test data and turns that you leave behind, and hand on what still waits for you. Then `thread run /AgentUpdate me '{ended: true}'`. If you stay responsible, say `{lasting: true}` instead, and keep listening.

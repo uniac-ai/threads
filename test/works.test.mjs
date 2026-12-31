@@ -108,7 +108,7 @@ test('what a work or its line lacks is said, with how it goes on, and nothing ch
   for (const action of ['/close W4', '/close --off W5 Not needed']) await run(ada, action);
   const post = await ada.post('T1', '@A2 See W1.');
   const before = await all();
-  const theirs = /^A1 does W1\. To do it yourself from here on: threads run \/WorkUpdate W1 '\{to: "me"\}'$/;
+  const theirs = /^A1 does W1\. To do it yourself from here on: thread run \/WorkUpdate W1 '\{to: "me"\}'$/;
   for (const [one, action, why] of [
     [ada, 'close W3', /^W3 is blocked: W2 isn't complete, A1 does it\. /], [ada, 'close W99', /^There is no thread, post or work "W99"/], [ada, 'close W4', /^W4 is completed already\./], [ada, 'close --off W4 No', /^W4 is completed already\./], [ben, 'WorkUpdate W4 {to: "me"}', /^W4 is completed already\./], [ada, 'close W5', /^W5 is called off already\./],
     [ada, 'close --off W1', /why/], [ada, 'close W1 Not needed', /--off/],
@@ -120,7 +120,7 @@ test('what a work or its line lacks is said, with how it goes on, and nothing ch
   ]) await assert.rejects(run(one, `/${action}`), refusedWith(2, why), action);
   for (const [attempt, why] of [
     // In a thread it would close that, so it is said where the words go.
-    [() => ada.write('T1', '/close W2\nIt is there.'), /^This closes T1, and W2 would be its outcome\. To close that one: threads write W2 "\/close …"$/],
+    [() => ada.write('T1', '/close W2\nIt is there.'), /^This closes T1, and W2 would be its outcome\. To close that one: thread write W2 "\/close …"$/],
     [() => ada.speak('GET', '/v1/threads/A2'), /^A2 is an agent\.$/],
     [() => ada.write(post, '/WorkCreate {title: "Three"}\n/close W99\nBoth.'), /"W99"/],
   ]) await assert.rejects(attempt(), refusedWith(2, why));
@@ -145,7 +145,7 @@ test('of a work changes what is named, and in a post all of it is done as it was
 test('whoever follows a work is told as it goes on, until it leaves and until it reads the work', async (t) => {
   const { ada, ben, cleo, begin, work, works } = await three(t);
   await begin(ada, '{title: "The page", description: "For acme", steps: ["a", "b", "c", "d"]}');
-  assert.deepEqual(await run(ben, '/join W1'), ['You follow W1. How it stands: threads read W1']);
+  assert.deepEqual(await run(ben, '/join W1'), ['You follow W1. How it stands: thread read W1']);
   const { did, updates } = await ada.run(undefined, '/add W1 A3');
   assert.deepEqual([did, updates.map((one) => one.agent)], [['A3 follows W1 now.'], ['A3']]);
   for (const one of [ben, cleo]) for (const { did: what } of (await one.speak('GET', '/v1/inbox')).updates) assert.equal(typeof what, 'string');
@@ -235,7 +235,7 @@ test('the command names a day once, says where the steps before are, and that a 
   await ada('run', '/WorkCreate', `{title: "The sale", steps: ["One", "Two", "Three", {title: "Four", blockedBy: "${day}"}, {title: "Five", blockedBy: "${day}"}]}`);
   await ada('run', '/close', 'W2', 'W3', 'W4');
   assert.match(await read('W1'), new RegExp(`^W1, A1, 3 of 5 done, waits for ${day}, moved [^,]*: The sale\n`));
-  assert.match(await read('W1.steps', '--max', '3'), /\nSteps, 3 of 5:\n {2}2 before that: threads read W1\.steps --all\n {2}W4, completed by/);
+  assert.match(await read('W1.steps', '--max', '3'), /\nSteps, 3 of 5:\n {2}2 before that: thread read W1\.steps --all\n {2}W4, completed by/);
   assert.match(await read('W1.steps', '--all'), /\nSteps:\n {2}W2, completed by/);
   // A post says which one it acks when that stands elsewhere.
   await ada('write', '/open --to me A title\nx');

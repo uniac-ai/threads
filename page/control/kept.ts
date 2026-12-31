@@ -13,7 +13,7 @@ const wordsOf = ({ acts, text }: Draft) => JSON.stringify({ acts, text });
 export const NOTHING: Draft = { acts: [], text: "" };
 const GONE = wordsOf(NOTHING);
 
-const KEY = "threads:draft:";
+const KEY = "thread:draft:";
 const STAYS = 30 * 24 * 60 * 60 * 1000;
 
 /** Works in what this browser keeps. It may be full, or refused, and then one writes on and only the service keeps it. */

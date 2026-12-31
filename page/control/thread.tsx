@@ -71,7 +71,7 @@ export const ThreadElement = defineElement<{
   /** The earlier descriptions are shown too. */
   earlier: boolean;
   onEarlier: (earlier: boolean) => void;
-}, "threads/Thread">("threads/Thread");
+}, "thread/Thread">("thread/Thread");
 /** A work, with the steps in it at every depth, and what was said at each of them and at the work itself. */
 export const WorkElement = defineElement<PropsOf<typeof ThreadElement>, "works/Work">("works/Work");
 

@@ -97,7 +97,7 @@ const isOld = () => !!page && page !== document.documentElement.dataset.page;
 
 async function call<T>(method: string, path: string, body?: object, request: string = crypto.randomUUID()): Promise<T> {
   // What is sent as the page is left arrives all the same.
-  const answer = await fetch(`/v1/${path}`, { method, headers: { "x-threads-request": request }, body: body && JSON.stringify(body), keepalive: !!body });
+  const answer = await fetch(`/v1/${path}`, { method, headers: { "x-thread-request": request }, body: body && JSON.stringify(body), keepalive: !!body });
   page = answer.headers.get("x-page") ?? page;
   // What stands before the page's server doesn't answer in JSON. It says 401 once the sign-in has run out.
   if (!answer.headers.get("content-type")?.startsWith("application/json")) throw answer.status === 401 ? new Refused("You are signed out.", "signed-out") : new Refused("The service can't be reached.", "unreachable");

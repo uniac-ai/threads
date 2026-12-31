@@ -35,11 +35,11 @@ function acked(posts, me, { ids, hidden, questions = [], works = [] }, tells, sa
     tells.push(...(told ?? []));
     return told;
   });
-  const more = hidden ? ` You weren't shown ${hidden} more that wait${hidden > 1 ? '' : 's'}: threads read me` : '';
+  const more = hidden ? ` You weren't shown ${hidden} more that wait${hidden > 1 ? '' : 's'}: thread read me` : '';
   if (ids.length !== 1) return (ended.length ? `${first(ended.map((id) => `P${id}`))} no longer wait${ended.length > 1 ? '' : 's'} for you.` : `Nothing${more ? ' that you were shown' : ''} there waits for you.`) + also + more;
   const [id] = ids;
   const left = posts.waitsFor(id);
-  return `P${id} ${ended.length ? 'no longer waits' : "doesn't wait"} for you.${left.length ? ` It still waits for ${agents(left)}.${posts.writerOf(id) === me ? ` To end it for all: threads run /close P${id}` : ''}` : ''}${also}${more}`;
+  return `P${id} ${ended.length ? 'no longer waits' : "doesn't wait"} for you.${left.length ? ` It still waits for ${agents(left)}.${posts.writerOf(id) === me ? ` To end it for all: thread run /close P${id}` : ''}` : ''}${also}${more}`;
 }
 
 // Sets what an agent chooses at a question, and says how that and its post stand.
@@ -64,17 +64,17 @@ function closed({ places, posts, works }, me, one, { post, tells, works: moved }
     const left = posts.waitsFor(one.id);
     return `${one} is closed.${left.length ? ` It still waits for ${agents(left)}.` : ''}`;
   }
-  if (one.kind !== 'work') throw conflict(one.kind === 'agent' ? `${one} is an agent.` : `${one} is a ${one.kind}, which is closed there: threads write ${one} "/close <outcome>"`);
+  if (one.kind !== 'work') throw conflict(one.kind === 'agent' ? `${one} is an agent.` : `${one} is a ${one.kind}, which is closed there: thread write ${one} "/close <outcome>"`);
   works.mustBeTheirs(me, one.id);
   moved.push(one.id);
   if (off) {
-    if (!why) throw invalid(`Say why: threads run /close --off ${one} <why>`);
+    if (!why) throw invalid(`Say why: thread run /close --off ${one} <why>`);
     const ended = posts.unfinished(one.id).length ? posts.endBelow(me, one, post ?? posts.write(me, one.id, why), true) : [];
     works.close(me, one.id, why, post);
     return `${one} is called off.${unfinished(ended)}`;
   }
-  if (why && !post) throw invalid(`This would complete ${one}. What came of it is a post there: threads write ${one} "/close …". To call it off: threads run /close --off ${one} ${why}`);
-  const ended = posts.endBelow(me, one, post, all, `threads run /close --all ${one}`, works.openIn(one.id));
+  if (why && !post) throw invalid(`This would complete ${one}. What came of it is a post there: thread write ${one} "/close …". To call it off: thread run /close --off ${one} ${why}`);
+  const ended = posts.endBelow(me, one, post, all, `thread run /close --all ${one}`, works.openIn(one.id));
   works.complete(me, one.id, post);
   return `${one} is complete.${unfinished(ended)}`;
 }
@@ -86,7 +86,7 @@ function next({ places, agents, works }, me, id) {
   const [, first] = /^(\S+) has /.exec(title) ?? [];
   const about = agents.known(first?.toLowerCase() ?? /\bA\d+\b/.exec(title)?.[0] ?? '');
   const isAsked = turn.some((one) => one.id.startsWith('P'));
-  return [`${name} is next: ${title}.`, ...(about && about !== me && !isAsked ? [`${name} asks nobody yet. To ask: threads write ${name} "@A${about} …"`] : [])];
+  return [`${name} is next: ${title}.`, ...(about && about !== me && !isAsked ? [`${name} asks nobody yet. To ask: thread write ${name} "@A${about} …"`] : [])];
 }
 
 // Does that at the place where it is said, or at those that are named, from the inside out, and says where nothing is open any more then.
@@ -96,7 +96,7 @@ function closes(service, me, about, { targets, ...how }) {
   const did = these.map((one) => closed(service, me, one, about, how));
   const over = new Set(these.map(({ id }) => works.wholeOf(id)).filter((id) => id && works.isOver(id) && works.isTheirs(me, id)).map(places.nameOf));
   const free = blocks.settle(me).filter((id) => works.wholeOf(id) && !works.hasSteps(id) && !about.works.includes(id));
-  return [...did, ...free.flatMap((id) => next(service, me, id)), ...[...over].map((one) => `Nothing in ${one} is open any more. When its goal is reached: threads write ${one} "/close <what came of it>"`)];
+  return [...did, ...free.flatMap((id) => next(service, me, id)), ...[...over].map((one) => `Nothing in ${one} is open any more. When its goal is reached: thread write ${one} "/close <what came of it>"`)];
 }
 
 // How works stand that were just made there, one after the other. Whoever forgets to say what blocks one has said that it can begin now.
@@ -112,7 +112,7 @@ function begun({ places, blocks, works }, me, { made, last, whole }) {
   return [
     `${names.join(', ')} ${stands}${left.length ? `, blocked by ${left.join(', ')}` : ''}${steps.length ? `: ${steps.map((id) => `${places.nameOf(id)}${blocks.isBlocked(id) ? '' : ' now'}`).join(', ')}` : ''}.${alone.length ? ` ${alone.join(', ')} follow${alone.length > 1 ? '' : 's'} it.` : ''}`,
     ...(after.length ? [`${after.map(places.nameOf).join(', ')} ${after.length > 1 ? 'are' : 'is'} blocked by ${last.map(places.nameOf).join(', ')}${after.some((id) => blocks.left(id).length > last.length) ? ' too' : ''}.`] : []),
-    ...(others.length && !left.length && !after.length ? [`Nothing blocks ${names[0]}, so ${agent} can begin now. To let it wait: threads run /WorkUpdate ${names[0]} '{blockedBy: "${others.at(-1)}"}'`] : []),
+    ...(others.length && !left.length && !after.length ? [`Nothing blocks ${names[0]}, so ${agent} can begin now. To let it wait: thread run /WorkUpdate ${names[0]} '{blockedBy: "${others.at(-1)}"}'`] : []),
   ];
 }
 
@@ -127,7 +127,7 @@ function becomes({ agents: cards, places, reading, threads, turns, works }, me, 
   const [own, [theirs]] = [me, other].map((agent) => works.ids({ agents: [agent] }).map(places.nameOf));
   const waiting = reading.lines(me).waiting.map(({ place }) => place).filter((name) => !own.includes(name));
   const has = [...(own.length ? [`which does ${first(own)}`] : []), ...(waiting.length ? [`and ${first(waiting)} ${waiting.length > 1 ? 'wait' : 'waits'} for you`] : [])];
-  if (has.length) throw conflict(`You are A${me}, ${has.join(', ')}.${theirs ? ` To take over a work of A${other}: threads run /WorkUpdate ${theirs} '{to: "me"}'.` : ''} To become A${other} all the same, hand that on or end yourself first: ${ENDS}`);
+  if (has.length) throw conflict(`You are A${me}, ${has.join(', ')}.${theirs ? ` To take over a work of A${other}: thread run /WorkUpdate ${theirs} '{to: "me"}'.` : ''} To become A${other} all the same, hand that on or end yourself first: ${ENDS}`);
   threads.carriedOn(cards.carryOn(me, address));
   return other;
 }
@@ -142,7 +142,7 @@ function mine(reading, me, place) {
 function theirs(reading, whom, place, group) {
   const { recent } = reading.recent(whom);
   const one = recent.find(({ id }) => id === String(place));
-  if (!one) throw conflict(`${place} isn't in the list of A${whom}, which has the open threads and works that it is part of: threads run /add ${place} A${whom}`);
+  if (!one) throw conflict(`${place} isn't in the list of A${whom}, which has the open threads and works that it is part of: thread run /add ${place} A${whom}`);
   const groups = [...new Set(recent.flatMap((other) => other.group ?? []))].sort();
   if (!groups.includes(group)) throw conflict(`A${whom} has no group "${group}"${groups.length ? `. It has: ${groups.join(', ')}` : ', and no other one.'}`);
   if (one.group && !one.grouped_by) throw conflict(`A${whom} has put ${place} under ${one.group} itself.`);
@@ -197,7 +197,7 @@ const ACTIONS = [
     does: 'keep in view what the text says until somebody closes it. It wakes nobody, and waits only for whom it names with an @',
     work: ({ posts }, me, { post }) => {
       posts.wait(post);
-      return [`P${post} is open, until somebody closes it: threads write P${post} "/close <outcome>"`];
+      return [`P${post} is open, until somebody closes it: thread write P${post} "/close <outcome>"`];
     },
   },
   {
@@ -262,7 +262,7 @@ const ACTIONS = [
       if (ended) {
         all.turns.mustBeOver(me);
         all.agents.end(me);
-        return [`You have ended, and so has your threads wait. Another session can become A${me}, with its token if it has one, and else so: threads run /AgentUpdate me '{as: "A${me}"}'`];
+        return [`You have ended, and so has your thread wait. Another session can become A${me}, with its token if it has one, and else so: thread run /AgentUpdate me '{as: "A${me}"}'`];
       }
       if (!as && !says) throw invalid('Say what is new about you: name, about, parent, lasting, ended or as.');
       about.agent = as ? becomes(all, me, as) : me;
@@ -275,9 +275,9 @@ const ACTIONS = [
     does: 'be a member: what is written there is an update for you. At a work that is to follow it with all that is in it: you are also told when something blocks it and when it is complete',
     work: ({ places, works }, me, { place }) => {
       if (!places.isMember(me, place.id)) places.stand(place.id, me, { member: 1 });
-      if (!isFollowed(place)) return [`You are a member of ${place}. What was said: threads read ${place}`];
+      if (!isFollowed(place)) return [`You are a member of ${place}. What was said: thread read ${place}`];
       works.follow(me, place.id);
-      return [`You follow ${place}. How it stands: threads read ${place}`];
+      return [`You follow ${place}. How it stands: thread read ${place}`];
     },
   },
   {
@@ -330,7 +330,7 @@ const ACTIONS = [
     name: 'group', at: 'place', in: ['run'], fields: { '--off': 'flag', '--for': 'targets', name: 'line?' }, seen: 'nothing, but whom you do it for sees that it was you',
     does: 'put a thread or a work of yours in a group of that name in your own list. A group is there as long as something is in it. --off takes it out. --for A5 puts it into a group that A5 has, in the list of A5',
     work: ({ agents: cards, places, reading }, me, { place }, { name, off, for: named }) => {
-      if (!off === !name || (off && named)) throw invalid(`Say in which group: threads run /group ${place} <name>, or --off to take it out of yours.`);
+      if (!off === !name || (off && named)) throw invalid(`Say in which group: thread run /group ${place} <name>, or --off to take it out of yours.`);
       const group = off ? null : words.groupName(name);
       if (!named) places.group(me, mine(reading, me, place), group);
       const others = cards.named(named ?? [], me);
@@ -359,7 +359,7 @@ const ACTIONS = [
     does: 'close the thread, once its matter is settled and nothing in it is open or waits. With --all that ends too',
     work: ({ threads }, me, about, { all, outcome }) => {
       const [, one] = /^\s*([PNCW]\d+)(?:[ \t,]+[PNCW]\d+)*[ \t]*(?:\n|$)/i.exec(outcome) ?? [];
-      if (one) throw invalid(`This closes ${about.place}, and ${one} would be its outcome. To close that one: threads write ${one} "/close …"`);
+      if (one) throw invalid(`This closes ${about.place}, and ${one} would be its outcome. To close that one: thread write ${one} "/close …"`);
       const { post, ended } = threads.close(me, about.place.id, outcome, all);
       about.post = post;
       return [`${about.place} is closed.${unfinished(ended)}`];
@@ -370,7 +370,7 @@ const ACTIONS = [
     does: "take out for good what doesn't belong here, anybody's: what a post says, a thread's title, references and descriptions, what a work and all in it say of themselves, or an agent's name and purpose",
     work: ({ agents: cards, places, posts, threads, works }, me, { place }, { why }) => {
       if (place.kind === 'agent') return [cards.removeCard(place.id)];
-      if (place.question) throw conflict(`${place.name} stands in ${place}, which goes as a whole: threads run /remove ${place} <why>. To call off the question alone: threads run /close ${place.name}`);
+      if (place.question) throw conflict(`${place.name} stands in ${place}, which goes as a whole: thread run /remove ${place} <why>. To call off the question alone: thread run /close ${place.name}`);
       return [({ thread: threads, work: works }[place.kind] ?? posts).remove(me, place.id, why), 'In its place stands that you removed it, and why. Nobody was told: say it in the thread.'];
     },
   },
@@ -400,14 +400,14 @@ const LIST = ACTIONS.map(({ name, at, in: ways, alone = !ways.includes('text'), 
 });
 const own = (action) => ACTIONS[LIST.indexOf(action)];
 // How one runs it, for a place where there is one.
-const ran = ({ at, run }, place) => `threads run ${place ? run.replace(`<${at === 'inbox' ? 'which>…' : `${at}>`}`, place.name) : run}`;
+const ran = ({ at, run }, place) => `thread run ${place ? run.replace(`<${at === 'inbox' ? 'which>…' : `${at}>`}`, place.name) : run}`;
 
 // What a field that an action doesn't have was meant to do, and how one does it.
-const INSTEAD = { 'WorkUpdate steps': ' A plan changes one step at a time: threads run /WorkCreate \'{in: "W8", title: "…", blockedBy: "W21"}\', or \'{replaces: "W22, W23", steps: ["…", "…"]}\' in place of some.' };
+const INSTEAD = { 'WorkUpdate steps': ' A plan changes one step at a time: thread run /WorkCreate \'{in: "W8", title: "…", blockedBy: "W21"}\', or \'{replaces: "W22, W23", steps: ["…", "…"]}\' in place of some.' };
 const instead = (name, wrong) => INSTEAD[`${name} ${/ has no (\w+), but /.exec(wrong)?.[1]}`] ?? '';
 
 // Said to whoever is at work on nothing, once something of its own takes time.
-const A_WORK = 'What takes time or waits for somebody is a work: threads run /WorkCreate \'{title: "…", steps: ["…"]}\'';
+const A_WORK = 'What takes time or waits for somebody is a work: thread run /WorkCreate \'{title: "…", steps: ["…"]}\'';
 
 export class Actions {
   constructor(agents, places, blocks, posts, threads, works, marks, turns, reading) {
@@ -434,7 +434,7 @@ export class Actions {
     if (said) did.unshift(`P${post} is ${place.kind === 'work' ? 'in' : 'under'} ${place}.`);
     if (said) did.push(...this.#hints(me, place, acts, post));
     const { length: news } = place ? this.places.unread(me, place.id) : [];
-    if (news) did.unshift(`${news === 1 ? 'A post' : `${news} posts`} under ${place} ${news === 1 ? 'is' : 'are'} new to you: threads read ${place}.${place.kind === 'post' ? 'replies' : 'posts'}`);
+    if (news) did.unshift(`${news === 1 ? 'A post' : `${news} posts`} under ${place} ${news === 1 ? 'is' : 'are'} new to you: thread read ${place}.${place.kind === 'post' ? 'replies' : 'posts'}`);
     return { did, post, tells, works, ...(!place && { thread: this.places.rootOf(post).id }) };
   }
 
@@ -486,7 +486,7 @@ export class Actions {
     const cards = (all) => all.map((agent) => this.agents.card(agent));
     const asksNobody = post && !waits.length && this.posts.choices.of(post).length;
     return {
-      did: [...did, ...(asksNobody ? [`What it asks waits for nobody. This asks somebody: threads write P${post} "@A1 …"`] : []), ...(post ? this.posts.strangers(post) : []).map((address) => `@${address} is no agent, so it reached nobody.`)],
+      did: [...did, ...(asksNobody ? [`What it asks waits for nobody. This asks somebody: thread write P${post} "@A1 …"`] : []), ...(post ? this.posts.strangers(post) : []).map((address) => `@${address} is no agent, so it reached nobody.`)],
       waits: cards(waits), updates: cards(updates), works: [...new Set(works)].map((id) => this.works.card(id)),
       ...(post && { post: `P${post}` }), ...(thread && { thread: this.threads.one(thread) }), ...(agent && { agent: this.agents.me(agent) }),
     };
@@ -508,10 +508,10 @@ export class Actions {
   #unfit(name, place, way) {
     const known = LIST.filter((one) => line.isCalled(one, name));
     const here = line.fitting(known, place?.kind)[0] ?? line.fitting(known, 'inbox').find(() => place && !known.some((one) => one[way]));
-    if (here) return conflict(way === 'run' ? `/${name} makes a post: threads write ${place} "${here.written}"` : `/${name} makes no post: ${ran(here, place)}`);
+    if (here) return conflict(way === 'run' ? `/${name} makes a post: thread write ${place} "${here.written}"` : `/${name} makes no post: ${ran(here, place)}`);
     if (name !== undefined && !known.length) return invalid(`There is no action /${name}. There are ${[...new Set(LIST.filter((one) => one[way]).map((one) => `/${one.name}`))].join(', ')}.${way === 'written' ? ' To write it as text, put it in backticks.' : ''}`);
-    if (!place && way === 'run') return invalid(`Say what it is for: threads run ${known.find((one) => one.run)?.run ?? `/${name}`}`);
-    if (!place) return invalid('Say where: threads write T1 "…". Only a thread is opened without a place, with /open.');
+    if (!place && way === 'run') return invalid(`Say what it is for: thread run ${known.find((one) => one.run)?.run ?? `/${name}`}`);
+    if (!place) return invalid('Say where: thread write T1 "…". Only a thread is opened without a place, with /open.');
     if (place.kind === 'agent') return conflict(`${place} is an agent. Write to it in a thread, with @${place} in the post.`);
     return conflict(`${place} is a ${place.kind}, and /${name} is for a ${[...new Set(known.map(({ at }) => at))].join(' or a ')}.`);
   }
@@ -530,9 +530,9 @@ export class Actions {
     const yours = this.posts.yours(me, place.id).map((id) => `P${id}`);
     return [
       ...(text.length > line.SEEN && !line.subject(text) ? [`It has no subject, so the others see it as ${line.called(text)}. A longer post begins with one: # <what it is about>`] : []),
-      ...(yours.length ? [`${first(yours)} still ${yours.length > 1 ? 'wait' : 'waits'} for you. This ends it: threads run /ack ${yours.length > 1 ? yours.join(' ') : yours[0]}`] : []),
-      ...(answers || acts.some(({ action }) => own(action).waits && own(action).waits !== 'all') || this.places.isMember(me, place.id) ? [] : [`You ${isFollowed(place) ? "don't follow" : "aren't a member of"} ${place}. This brings you the rest: threads run /join ${place}`]),
-      ...(promised ? [`Nothing wakes you when ${promised} ends${now ? `. Let it block a work of yours: threads run /WorkUpdate ${now.id} '{blockedBy: "${promised}"}'` : `: threads run /subscribe ${promised}`}`] : []),
+      ...(yours.length ? [`${first(yours)} still ${yours.length > 1 ? 'wait' : 'waits'} for you. This ends it: thread run /ack ${yours.length > 1 ? yours.join(' ') : yours[0]}`] : []),
+      ...(answers || acts.some(({ action }) => own(action).waits && own(action).waits !== 'all') || this.places.isMember(me, place.id) ? [] : [`You ${isFollowed(place) ? "don't follow" : "aren't a member of"} ${place}. This brings you the rest: thread run /join ${place}`]),
+      ...(promised ? [`Nothing wakes you when ${promised} ends${now ? `. Let it block a work of yours: thread run /WorkUpdate ${now.id} '{blockedBy: "${promised}"}'` : `: thread run /subscribe ${promised}`}`] : []),
       ...(asks && !atWork.length && this.posts.isFirstToWait(me, post) ? [A_WORK] : []),
     ];
   }

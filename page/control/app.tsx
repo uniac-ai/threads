@@ -55,7 +55,7 @@ export const FrameElement = defineElement<{
   stale: { since: number; why: "signed-out" | "old" | "unreachable" } | null;
   /** Loads the page anew, which also signs in again. */
   onReload: () => void;
-}, "threads/Frame">("threads/Frame");
+}, "thread/Frame">("thread/Frame");
 
 export function App() {
   const place = usePlace();

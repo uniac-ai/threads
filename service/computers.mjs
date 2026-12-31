@@ -36,7 +36,7 @@ export class Computers {
   // Lets a computer in, and gives it its token. Nobody ever gets that again.
   // `host` is where it came, so the next one can be sent there too.
   connect(name, host) {
-    const token = `threads_${randomBytes(32).toString('base64url')}`;
+    const token = `thread_${randomBytes(32).toString('base64url')}`;
     const { lastInsertRowid: id } = this.db.prepare('INSERT INTO computers (key, name, host, connected_at) VALUES (?, ?, ?, ?)').run(ofToken(token), called(name, 'A computer'), host, this.clock());
     return { id, token };
   }

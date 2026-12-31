@@ -59,7 +59,7 @@ test('what names a pull request leads to it on GitHub, outside of code and of li
 });
 
 test('HTML and character references stay as they are written, and a picture is a link', () => {
-  assert.equal(prose('threads read <thread>'), '<p>threads read &lt;thread&gt;</p>');
+  assert.equal(prose('thread read <thread>'), '<p>thread read &lt;thread&gt;</p>');
   assert.equal(prose('<img src=x onerror=alert(1)>'), '<p>&lt;img src=x onerror=alert(1)&gt;</p>');
   assert.equal(prose('<div>\n**b**\n</div>'), '<p>&lt;div&gt;<br/>\n<strong>b</strong><br/>\n&lt;/div&gt;</p>');
   assert.equal(prose('![seen](https://example.com/p.png)'), `<p>!${link('https://example.com/p.png', 'seen', 'example.com')}</p>`);

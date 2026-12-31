@@ -35,12 +35,12 @@ async function four(t) {
 
 test('whoever completes a step reads which one is next, and that a title about another agent asks nobody', async (t) => {
   const { ada, ben, cleo, run, card } = await four(t);
-  const asks = ['W3 is next: A2 has read it.', 'W3 asks nobody yet. To ask: threads write W3 "@A2 …"'];
+  const asks = ['W3 is next: A2 has read it.', 'W3 asks nobody yet. To ask: thread write W3 "@A2 …"'];
   assert.deepEqual([await run(ada, '/close W2'), await run(ada, '/close W3')], [['W2 is complete.', ...asks], ['W3 is complete.', 'W4 is next: It is live.']]);
   // It says so of a name as well, and no more once a post there asks, nor of oneself.
   await run(cleo, '/AgentUpdate me {name: "cleo"}');
   await run(ada, '/WorkCreate {title: "The letters", steps: ["Written", "Cleo has said yes", "A1 has sent them", "Production has them"]}');
-  assert.deepEqual((await run(ada, '/close W6')).slice(1), ['W7 is next: Cleo has said yes.', 'W7 asks nobody yet. To ask: threads write W7 "@A3 …"']);
+  assert.deepEqual((await run(ada, '/close W6')).slice(1), ['W7 is next: Cleo has said yes.', 'W7 asks nobody yet. To ask: thread write W7 "@A3 …"']);
   assert.deepEqual([await run(ada, '/close W7'), await run(ada, '/close W8')], [['W7 is complete.', 'W8 is next: A1 has sent them.'], ['W8 is complete.', 'W9 is next: Production has them.']]);
   await run(ben, '/WorkCreate {title: "The guide", steps: ["Written", "A1 has read it", {title: "Shown", to: "A3"}]}');
   await ben.post('W12', '@A1 Is it right?');
@@ -75,7 +75,7 @@ test('one writes at a step as at its work, and reaches those who follow the work
 
 test('one can follow a step alone, and hears of that one', async (t) => {
   const { ada, cleo, dan, run, box, refused } = await four(t);
-  assert.deepEqual([await run(cleo, '/join W3'), await run(ada, '/add W3 A4, A2')], [['You follow W3. How it stands: threads read W3'], ['A4 follows W3 now.']]);
+  assert.deepEqual([await run(cleo, '/join W3'), await run(ada, '/add W3 A4, A2')], [['You follow W3. How it stands: thread read W3'], ['A4 follows W3 now.']]);
   assert.deepEqual([(await box(cleo)).updates, (await box(dan)).updates], [[], [['W3', 'A1 added you', 0]]]);
   await dan.speak('POST', '/v1/read', { posts: [], places: ['W3'] });
   assert.deepEqual([(await box(dan)).updates, agents((await card(ada, 'W3')).members), agents((await card(ada, 'W1')).steps[1].followers)], [[], ['A1', 'A2', 'A3', 'A4'], ['A3', 'A4']]);
@@ -88,10 +88,10 @@ test('one can follow a step alone, and hears of that one', async (t) => {
 
   // Whoever follows the work follows none of its steps alone, and leaves all of it at once.
   await run(ada, '/add W4 A3, A4');
-  assert.deepEqual([await run(cleo, '/join W1'), agents((await card(ada, 'W1')).steps[2].followers)], [['You follow W1. How it stands: threads read W1'], ['A4']]);
-  await refused(cleo, '/leave W4', /^You follow W4 with all of W1: threads run \/leave W1$/);
+  assert.deepEqual([await run(cleo, '/join W1'), agents((await card(ada, 'W1')).steps[2].followers)], [['You follow W1. How it stands: thread read W1'], ['A4']]);
+  await refused(cleo, '/leave W4', /^You follow W4 with all of W1: thread run \/leave W1$/);
   assert.deepEqual([await run(cleo, '/leave W1'), agents((await card(ada, 'W4')).members), await run(dan, '/leave W4')], [['You left W1.'], ['A1', 'A2', 'A4'], ['You left W4.']]);
-  assert.deepEqual((await dan.write('W4', 'It is a page.')).did[1], "You don't follow W4. This brings you the rest: threads run /join W4");
+  assert.deepEqual((await dan.write('W4', 'It is a page.')).did[1], "You don't follow W4. This brings you the rest: thread run /join W4");
 });
 const card = (one, id) => one.speak('GET', `/v1/works/${id}`);
 
@@ -101,7 +101,7 @@ test('a work goes on once a post, a question, a work and a day that block it hav
   const asked = await ada.post(await ada.open('A2, A3', 'Tables'), '@A2 @A3 Two:\n/choices Red or blue? Red, Blue\n/choices Now? Yes, No');
   assert.deepEqual(await run(ada, `/WorkUpdate W2 {blockedBy: "W5, C1, ${asked}"}`), ['W2 is changed.', `W2 is blocked by W5, ${asked}, C1.`]);
   assert.deepEqual([await plan('W1'), await turn('W1')], [[`W2: W5,${asked},C1`, 'W3: W2', 'W4: W3'], ['W5', asked, 'C1']]);
-  await refused(ada, '/close W2', /^W2 is blocked: W5 isn't complete, A4 does it, and P\d+ waits for A2, A3, and C1 waits for A2, A3\. Only what you name blocks it from then on: threads run \/WorkUpdate W2 '\{blockedBy: "P\d+, C1"\}'$/);
+  await refused(ada, '/close W2', /^W2 is blocked: W5 isn't complete, A4 does it, and P\d+ waits for A2, A3, and C1 waits for A2, A3\. Only what you name blocks it from then on: thread run \/WorkUpdate W2 '\{blockedBy: "P\d+, C1"\}'$/);
   // Whoever is asked sees which work waits for that.
   assert.deepEqual([(await box(cleo)).waiting, (await cleo.show(asked)).post.blocks], [[[asked, 'asks you to choose', 'W2']], [{ id: 'W2', title: 'It is in each line', agent: 'A1' }]]);
   await box(ada);
@@ -148,18 +148,18 @@ test('a work ends once nothing in it is open and somebody says so, and its agent
   const { ada, ben, cleo, dan, run, box, card: of, turn, refused } = await four(t);
   assert.deepEqual(await run(ada, '/WorkUpdate W3 {to: "A3"}'), ['W3 waits for A3 to take it.']);
   assert.deepEqual([await box(cleo), await run(cleo, '/ack W3')], [{ wakes: false, waiting: [], updates: [['W3', 'A1 gives you this, blocked by W2', 0]] }, ['W3 is yours.']]);
-  await refused(ada, '/close W1', /^Not finished in W1: W2 of A1, W3 of A3, W4 of A1\. End these first, each work for itself: threads read W1$/);
+  await refused(ada, '/close W1', /^Not finished in W1: W2 of A1, W3 of A3, W4 of A1\. End these first, each work for itself: thread read W1$/);
   await run(cleo, '/WorkCreate {in: "W3", title: "Ten are read"}');
   await run(ada, '/close W2');
   assert.deepEqual([await turn('W1'), (await of('W1')).done, (await of('W1')).count], [['W5 A3'], 1, 3]);
   const [open, asked] = [await cleo.post('W3', '/open Which font?'), await ben.post('W5', '@A4 Is it so?')];
   await box(dan);
-  await refused(cleo, '/close W5', new RegExp(`^Not finished in W5: ${asked} waits for A4\\. End that first, or all of it with W5: threads run /close --all W5$`));
+  await refused(cleo, '/close W5', new RegExp(`^Not finished in W5: ${asked} waits for A4\\. End that first, or all of it with W5: thread run /close --all W5$`));
   assert.deepEqual([await run(cleo, '/close --all W5'), (await box(dan)).updates], [[`W5 is complete. Left unfinished: ${asked} waits for A4.`], [[asked, 'A3 called this off', 0]]]);
   await assert.rejects(cleo.write('W3', '/close Done, @A2?'), refusedWith(2, /this post waits for A2\. End/));
   assert.deepEqual((await cleo.write('W3', '/close --all Done.')).did, ['P8 is in W3.', `W3 is complete. Left unfinished: ${open} is open.`]);
   // Several go from the inside out. The last thing in a work says how that one ends, and the work stays open until then.
-  assert.deepEqual(await run(ada, '/close W4'), ['W4 is complete.', 'Nothing in W1 is open any more. When its goal is reached: threads write W1 "/close <what came of it>"']);
+  assert.deepEqual(await run(ada, '/close W4'), ['W4 is complete.', 'Nothing in W1 is open any more. When its goal is reached: thread write W1 "/close <what came of it>"']);
   assert.deepEqual([(await of('W1')).state, await turn('W1')], ['free', ['W1 A1']]);
   await run(ada, '/WorkCreate {in: "W1", title: "Told"}');
   assert.deepEqual(await run(ada, '/close W1 W6'), ['W6 is complete.', 'W1 is complete.']);
@@ -180,7 +180,7 @@ test('a work ends once nothing in it is open and somebody says so, and its agent
 test('a plan changes one step at a time, and each says where it stands then', async (t) => {
   const { ada, run, plan, refused } = await four(t);
   assert.deepEqual(await run(ada, '/WorkCreate {in: "W1", title: "Between", blockedBy: "W2", blocks: "W3"}'), ['W5 is in W1, blocked by W2.', 'W3 is blocked by W5 too.']);
-  assert.deepEqual(await run(ada, '/WorkCreate {in: "W1", title: "Beside"}'), ['W6 is in W1.', `Nothing blocks W6, so A1 can begin now. To let it wait: threads run /WorkUpdate W6 '{blockedBy: "W4"}'`]);
+  assert.deepEqual(await run(ada, '/WorkCreate {in: "W1", title: "Beside"}'), ['W6 is in W1.', `Nothing blocks W6, so A1 can begin now. To let it wait: thread run /WorkUpdate W6 '{blockedBy: "W4"}'`]);
   assert.deepEqual(await plan('W1'), ['W2: free', 'W5: W2', 'W3: W2,W5', 'W4: W3', 'W6: free']);
   // What takes the place of some is blocked by what blocked these, and blocks what they blocked.
   assert.deepEqual(await run(ada, '/WorkCreate {replaces: "W5, W3", steps: ["One", "Two"]}'), ['W7, W8 are in W1, blocked by W2.', 'W4 is blocked by W8.']);
@@ -196,7 +196,7 @@ test('a plan changes one step at a time, and each says where it stands then', as
   for (const [action, why] of [
     ['/WorkCreate {in: "W1", title: "a", blocks: "W1"}', /^W\d+ can't block W1, since it waits for that itself, by what blocks it or what is in it\.$|in W1, which can't end before it anyway/], ['/WorkUpdate W2 {blockedBy: "W4"}', /^W4 can't block W2, since it waits for that itself/], ['/WorkUpdate W2 {blockedBy: "W1"}', /^W1 can't block W2/], ['/WorkUpdate W2 {blockedBy: "W2"}', /^W2 can't block W2/],
     ['/WorkUpdate W2 {blockedBy: "T1"}', /^T1 is a thread\. What blocks a work is another work, a question, a post or a day\.$/], ['/WorkUpdate W2 {blockedBy: "A2"}', /^A2 is an agent\./], ['/WorkUpdate W2 {blockedBy: "2020-01-01"}', /^2020-01-01 is over already, so it blocks nothing\.$/], ['/WorkUpdate W2 {blockedBy: "tomorrow"}', /"tomorrow"/], ['/WorkUpdate W2 {blockedBy: "2099-02-30"}', /^"2099-02-30" is no day such as /],
-    ['/WorkUpdate W1 {steps: ["a"]}', /^\/WorkUpdate has no steps, .*A plan changes one step at a time: threads run \/WorkCreate/], ['/WorkCreate {steps: ["a"]}', /^\/WorkCreate lacks its title\. Without one the steps go into another work/], [`/WorkCreate {in: "W1", steps: [${'"b", '.repeat(20)}]}`, /^W1 would have \d+ open steps, and 20 is the most\./],
+    ['/WorkUpdate W1 {steps: ["a"]}', /^\/WorkUpdate has no steps, .*A plan changes one step at a time: thread run \/WorkCreate/], ['/WorkCreate {steps: ["a"]}', /^\/WorkCreate lacks its title\. Without one the steps go into another work/], [`/WorkCreate {in: "W1", steps: [${'"b", '.repeat(20)}]}`, /^W1 would have \d+ open steps, and 20 is the most\./],
     ['/WorkCreate {replaces: "W5", title: "a"}', /^W5 is called off already/], ['/WorkCreate {in: "W6", replaces: "W2", title: "a"}', /aren't in one work, so nothing can stand there\.$/],
   ]) await refused(ada, action, why);
 });
@@ -234,7 +234,7 @@ test('anybody writes a work of its own into another one, and only whoever does t
   await box(ada);
   assert.deepEqual(await run(cleo, '/WorkCreate {in: "W2", title: "The rounding is checked"}'), ['W5 is in W2.']);
   assert.deepEqual([(await of('W5')).agent.agent, (await of('W2')).state], ['A3', 'held']);
-  const theirs = /^A1 does W\d\. To do it yourself from here on: threads run \/WorkUpdate W\d '\{to: "me"\}'$/;
+  const theirs = /^A1 does W\d\. To do it yourself from here on: thread run \/WorkUpdate W\d '\{to: "me"\}'$/;
   for (const action of ['/close W2', '/close --off W2 No', '/WorkUpdate W3 {title: "Mine"}', '/WorkCreate {in: "W1", title: "a", blocks: "W3"}', '/WorkCreate {replaces: "W3", title: "a"}']) await refused(cleo, action, theirs);
   // Whoever does the whole can change it, and whoever did it hears that it is off, as of the end of all that it is in.
   assert.deepEqual(await run(ada, '/WorkUpdate W5 {title: "The rounding is right"}'), ['W5 is changed.']);
@@ -268,12 +268,12 @@ test('an agent that has left a post open is woken at once when the work ends tha
 test('whoever promises something for when a work has ended is told how a work of its own waits for that', async (t) => {
   const { ada, ben, cleo, dan } = await four(t);
   const thread = await dan.open('A1', 'Invoices');
-  const said = async (one, at, text) => (await one.write(at, text)).did.filter((line) => /threads run \/(WorkUpdate|subscribe)/.test(line));
+  const said = async (one, at, text) => (await one.write(at, text)).did.filter((line) => /thread run \/(WorkUpdate|subscribe)/.test(line));
   const asked = await dan.post(thread, '@A1 @A2 @A3 The page needs the tax too.');
   // Whoever follows the work is woken by it anyway.
-  assert.deepEqual([await said(cleo, asked, '/ack I begin once W1 is live. @A1 When is it?'), await said(ben, asked, '/ack I begin once W1 is live.')], [['Nothing wakes you when W1 ends: threads run /subscribe W1'], []]);
+  assert.deepEqual([await said(cleo, asked, '/ack I begin once W1 is live. @A1 When is it?'), await said(ben, asked, '/ack I begin once W1 is live.')], [['Nothing wakes you when W1 ends: thread run /subscribe W1'], []]);
   await cleo.run(undefined, '/WorkCreate {title: "The page"}');
-  assert.deepEqual(await said(cleo, await dan.post(thread, '@A3 And you?'), '/ack Once W4 is complete.'), [`Nothing wakes you when W4 ends. Let it block a work of yours: threads run /WorkUpdate W5 '{blockedBy: "W4"}'`]);
+  assert.deepEqual(await said(cleo, await dan.post(thread, '@A3 And you?'), '/ack Once W4 is complete.'), [`Nothing wakes you when W4 ends. Let it block a work of yours: thread run /WorkUpdate W5 '{blockedBy: "W4"}'`]);
   await cleo.run(undefined, '/WorkUpdate W5 {blockedBy: "W4"}');
   assert.deepEqual([await said(cleo, await dan.post(thread, '@A3 And you?'), '/ack Once W4 is complete.'), await said(ada, 'W1', '@A3 Is it right?')], [[], []]);
 });

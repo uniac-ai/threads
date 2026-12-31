@@ -55,7 +55,7 @@ test('an agent pins what it has in its list and puts it into groups, and no othe
   assert.deepEqual((await ada.run(work, 'group --off')).did, ['W1 is in no group in your list.']);
   assert.deepEqual(await recent(ada), [['W1', 'Show the tax', 0], ['T1', 'The invoices', 0, 'in The summer']]);
 
-  await assert.rejects(ada.run(work, 'group'), refusedWith(2, /Say in which group: threads run \/group W1 <name>/));
+  await assert.rejects(ada.run(work, 'group'), refusedWith(2, /Say in which group: thread run \/group W1 <name>/));
   await assert.rejects(ada.run(work, `group ${'a'.repeat(41)}`), refusedWith(2, /The name of the group has 41 characters; 40 is the most/));
   await assert.rejects(ben.run(work, 'pin'), refusedWith(2, /W1 isn't in your list/));
   await assert.rejects(ada.run('W2', 'pin'), refusedWith(2, /W2 isn't in your list/));
@@ -68,7 +68,7 @@ test('an agent puts a thread into a group that another one has, which sees who d
   await assert.rejects(ada.run(thread, 'group --for A2 Winter'), refusedWith(2, /^A2 has no group "Winter", and no other one\.$/));
   await ben.run(await ben.open(undefined, 'Letters'), 'group Autumn');
   await assert.rejects(ada.run(thread, 'group --for A2 Winter'), refusedWith(2, /^A2 has no group "Winter"\. It has: Autumn$/));
-  await assert.rejects(ada.run(work, 'group --for A2 Autumn'), refusedWith(2, /^W1 isn't in the list of A2, .*: threads run \/add W1 A2$/));
+  await assert.rejects(ada.run(work, 'group --for A2 Autumn'), refusedWith(2, /^W1 isn't in the list of A2, .*: thread run \/add W1 A2$/));
   for (const wrong of ['--for A2', '--for A2 --off']) await assert.rejects(ada.run(thread, `group ${wrong}`), refusedWith(2, /Say in which group/));
 
   assert.deepEqual((await ada.run(thread, 'group --for A2 Autumn')).did, ['T1 stands under Autumn in the list of A2.']);

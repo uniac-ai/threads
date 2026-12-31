@@ -8,9 +8,9 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { home, textOf } from './access.mjs';
 
-const SKILL = 'agent-threads';
+const SKILL = 'thread';
 // The last one, what the commands do, is always there.
-export const PARTS = ['work', 'threads'];
+export const PARTS = ['work', 'thread'];
 const folder = join(home, 'skill');
 const file = join(folder, 'SKILL.md');
 const picks = join(home, 'parts');

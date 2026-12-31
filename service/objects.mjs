@@ -33,7 +33,7 @@ export class Objects {
     const lists = this.#lists[object.kind];
     const alone = list ? Object.keys(lists).find((one) => one.toLowerCase() === list) : from && (object.kind === 'post' ? 'replies' : 'posts');
     if ((list || alone) && !Object.hasOwn(lists, alone ?? '')) throw invalid(`${object} has no ${alone ?? list}, but ${Object.keys(lists).join(', ')}.`);
-    if (alone && isWhole && !ENDS.includes(alone)) throw invalid(`${alone} go on growing, so they come in parts: threads read ${reference} --max ${MOST}`);
+    if (alone && isWhole && !ENDS.includes(alone)) throw invalid(`${alone} go on growing, so they come in parts: thread read ${reference} --max ${MOST}`);
     const upTo = this.reading.upTo();
     let [known, held] = [];
     const [lines, heldUp] = [() => (known ??= this.reading.lines(me)), () => (held ??= this.works.heldUp())];
@@ -86,7 +86,7 @@ export class Objects {
     }
     const agent = this.agents.known(name);
     if (agent) return named('agent', agent, `A${agent}`);
-    if (!name.includes('/') && !this.#turnsAt(name).length) throw notFound(`There is no "${name}": no agent has that name, and nobody has a turn there. threads find looks for words.`);
+    if (!name.includes('/') && !this.#turnsAt(name).length) throw notFound(`There is no "${name}": no agent has that name, and nobody has a turn there. thread find looks for words.`);
     return named('turn', name);
   }
 

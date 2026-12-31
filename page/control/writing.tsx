@@ -38,7 +38,7 @@ export const WritingElement = defineElement<{
   isReply: boolean;
   /** Leaves it undone. What has no such way stays in reach. */
   onCancel: (() => void) | null;
-}, "threads/Writing">("threads/Writing");
+}, "thread/Writing">("thread/Writing");
 
 /**
  * Writes a text at a place, with what it does there. What it says in a

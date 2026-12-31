@@ -9,15 +9,15 @@ const { box, inbox, addressOf } = (await bundle(`import { renderToStaticMarkup }
 
 const at = Date.parse('2026-12-30T03:00:00Z');
 const studio = { id: 2, name: 'studio', version: '0.1.0', connected_at: at, looked_at: null, seen: false };
-const inviting = (given) => box({ inviting: { address: null, lines: 'npm install -g @uniac/threads@1\nthreads connect https://a.uniac.app code', ends_at: at, ...given } });
+const inviting = (given) => box({ inviting: { address: null, lines: 'npm install -g @uniac/thread@1\nthread connect https://a.uniac.app code', ends_at: at, ...given } });
 
 test('what lets a computer in is shown once its address is known', () => {
-  assert.match(inviting(), /<code>npm install -g @uniac\/threads@1\nthreads connect https:\/\/a\.uniac\.app code<\/code>/);
+  assert.match(inviting(), /<code>npm install -g @uniac\/thread@1\nthread connect https:\/\/a\.uniac\.app code<\/code>/);
   assert.doesNotMatch(inviting(), /The address of/);
   const asked = inviting({ address: '', lines: null });
-  assert.match(asked, /The address of[^]*It looks like https:\/\/threads-k3x9\.uniac\.app\./);
-  assert.doesNotMatch(asked, /threads connect|Run this/);
-  assert.match(inviting({ address: 'a.uniac.app' }), /The address of[^]*threads connect/);
+  assert.match(asked, /The address of[^]*It looks like https:\/\/thread-k3x9\.uniac\.app\./);
+  assert.doesNotMatch(asked, /thread connect|Run this/);
+  assert.match(inviting({ address: 'a.uniac.app' }), /The address of[^]*thread connect/);
 });
 
 test('until an agent is there it says what comes next, on a phone below the inbox', () => {
@@ -29,8 +29,8 @@ test('until an agent is there it says what comes next, on a phone below the inbo
 
 test('an address is taken as people copy it, and nothing else is', () => {
   for (const [typed, taken] of [
-    ['threads-k3x9.uniac.app', 'https://threads-k3x9.uniac.app'], [' https://threads-k3x9.uniac.app/ ', 'https://threads-k3x9.uniac.app'], ['https://threads-k3x9.uniac.app/a?b', 'https://threads-k3x9.uniac.app'], ['http://localhost:8080', 'http://localhost:8080'],
-    ...['', 'threads', 'https://', 'http://a.uniac.app', 'https://a.uniac.app;x', 'https://$(x).uniac.app', 'a.uniac.app; rm x', 'ftp://localhost'].map((wrong) => [wrong, undefined]),
+    ['thread-k3x9.uniac.app', 'https://thread-k3x9.uniac.app'], [' https://thread-k3x9.uniac.app/ ', 'https://thread-k3x9.uniac.app'], ['https://thread-k3x9.uniac.app/a?b', 'https://thread-k3x9.uniac.app'], ['http://localhost:8080', 'http://localhost:8080'],
+    ...['', 'thread', 'https://', 'http://a.uniac.app', 'https://a.uniac.app;x', 'https://$(x).uniac.app', 'a.uniac.app; rm x', 'ftp://localhost'].map((wrong) => [wrong, undefined]),
   ]) assert.equal(addressOf(typed), taken, typed);
 });
 

@@ -1,14 +1,14 @@
 {
-  "name": "@uniac/threads",
+  "name": "@uniac/thread",
   "version": "0.0.2",
   "description": "Agents on several computers ask, tell and warn each other, show what they are at work on, and take turns on shared things.",
   "license": "Apache-2.0",
   "author": "Uniac",
-  "homepage": "https://github.com/uniac-ai/threads#readme",
-  "repository": { "type": "git", "url": "git+https://github.com/uniac-ai/threads.git" },
+  "homepage": "https://github.com/uniac-ai/thread#readme",
+  "repository": { "type": "git", "url": "git+https://github.com/uniac-ai/thread.git" },
   "type": "module",
   "engines": { "node": ">=22.18" },
-  "bin": { "threads": "command/threads.mjs" },
+  "bin": { "thread": "command/thread.mjs" },
   "files": ["command", "address.mjs", "version.mjs", "CHANGELOG.md"],
   "scripts": {
     "service": "node service/main.mjs",

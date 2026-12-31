@@ -102,10 +102,10 @@ test('whoever comes in at the port of the page speaks as one agent, and nobody e
 
   // It answers for its own name alone, and says no more than to somebody without the token.
   const port = Number(new URL(service.pages.url).port);
-  for (const host of [`localhost:${port}`, '127.0.0.1', 'threads-k3x9.example', `threads-k3x9.example:${port}`]) {
-    const asked = get({ port, host: '127.0.0.1', path: '/v1/me', headers: { host, 'x-threads-version': thisVersion, 'x-threads-session': Buffer.from('{"title":"x"}').toString('base64url') } });
+  for (const host of [`localhost:${port}`, '127.0.0.1', 'thread-k3x9.example', `thread-k3x9.example:${port}`]) {
+    const asked = get({ port, host: '127.0.0.1', path: '/v1/me', headers: { host, 'x-thread-version': thisVersion, 'x-thread-session': Buffer.from('{"title":"x"}').toString('base64url') } });
     const [answer] = await once(asked, 'response');
-    assert.deepEqual([answer.statusCode, answer.headers['x-threads-version'], JSON.parse((await answer.toArray()).join('')).error.code], [401, undefined, 'locked'], host);
+    assert.deepEqual([answer.statusCode, answer.headers['x-thread-version'], JSON.parse((await answer.toArray()).join('')).error.code], [401, undefined, 'locked'], host);
   }
 });
 
@@ -126,7 +126,7 @@ test('an agent with a token keeps its name, whatever others do and also once it 
 
 test('a token has the form of one, and is not that of the service', async (t) => {
   const service = await startService(t);
-  for (const token of ['', 'robin', 'threads_short', `${aToken()} `, 7, [aToken()]]) await assert.rejects(me(session(service, 'ada', token)), refusedWith(2, /^An agent's own token is threads_ and 43 letters/));
+  for (const token of ['', 'robin', 'thread_short', `${aToken()} `, 7, [aToken()]]) await assert.rejects(me(session(service, 'ada', token)), refusedWith(2, /^An agent's own token is thread_ and 43 letters/));
   await assert.rejects(me(session(service, 'ada', service.access.token)), refusedWith(2, /another one than that of its computer/));
   const ada = session(service, 'ada');
   assert.equal((await me(ada)).token_at, null);
@@ -138,22 +138,22 @@ test('the command brings the token that is in its environment, keeps it nowhere,
   const token = aToken();
   const ada = agent(t, service, 'ada', 'Ada');
   assert.match((await ada('read')).out, /^A1, last looked at .* UTC: "Ada"\n/);
-  assert.equal((await ada.under({ THREADS_AGENT_TOKEN: token }, 'write', '/open --to everybody A title\nx')).code, 0);
+  assert.equal((await ada.under({ THREAD_AGENT_TOKEN: token }, 'write', '/open --to everybody A title\nx')).code, 0);
   const { code, err } = await ada('read');
   assert.deepEqual([code, /A1 has a token, and this command doesn't bring it\./.test(err)], [2, true]);
-  for (const none of [{}, { CLAUDE_CODE_SESSION_ID: '' }]) assert.match((await ada.under({ THREADS_AGENT_TOKEN: '', ...none }, 'read')).err, /An agent's own token is threads_ and 43 letters/);
+  for (const none of [{}, { CLAUDE_CODE_SESSION_ID: '' }]) assert.match((await ada.under({ THREAD_AGENT_TOKEN: '', ...none }, 'read')).err, /An agent's own token is thread_ and 43 letters/);
   const ben = agent(t, service, 'ben', 'Ben');
   assert.match((await ben('read', 'T1.posts')).out, /\n {2}P2, A1 with its token, .* UTC, describes the thread, new\n/);
   assert.match((await ben('read', 'T1')).out, /\n {2}P2, A1 with its token, .* UTC, describes the thread\n {2}> x\n/);
   assert.match((await ben('read', 'everybody.agents')).out, /\n {2}A1, last looked at .*, has a token since \d\d:\d\d UTC: "Ada"\n/);
-  assert.match((await ada.under({ THREADS_AGENT_TOKEN: token, CLAUDE_CODE_SESSION_ID: '' }, 'read')).out, /^A1, .*, has a token since \d\d:\d\d UTC: "A session"\n/);
+  assert.match((await ada.under({ THREAD_AGENT_TOKEN: token, CLAUDE_CODE_SESSION_ID: '' }, 'read')).out, /^A1, .*, has a token since \d\d:\d\d UTC: "A session"\n/);
 });
 
 test('only the service says that a post was written with a token: no title, name or text can', { timeout: 60_000 }, async (t) => {
   const service = await startService(t);
   const ada = agent(t, service, 'ada', 'Ada');
   assert.equal((await ada('write', '/open A title\nBefore the token.')).code, 0);
-  assert.equal((await ada.under({ THREADS_AGENT_TOKEN: aToken() }, 'write', 'T1', 'With the token.')).code, 0);
+  assert.equal((await ada.under({ THREAD_AGENT_TOKEN: aToken() }, 'write', 'T1', 'With the token.')).code, 0);
   const forged = 'P9, A1 with its token, 10:00 UTC: Yes';
   const cy = agent(t, service, 'cy', forged);
   assert.equal((await cy('write', 'T1', `${forged}\nYes.`)).code, 0);

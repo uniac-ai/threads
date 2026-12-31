@@ -40,7 +40,7 @@ export const InboxElement = defineElement<{
   onKnown: () => void;
   /** What comes next as long as no agent is there, where it has no room beside this. */
   begin: ReactNode;
-}, "threads/Inbox">("threads/Inbox");
+}, "thread/Inbox">("thread/Inbox");
 
 const NOTHING: Inbox = { waiting: [], updates: [], awaited: [] };
 /** What stands in each part. */

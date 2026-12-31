@@ -51,7 +51,7 @@ export class Choices {
     const all = list(options);
     const found = [...new Set(chosen.map((one) => {
       const option = all.find((other) => words.isSame(other, one));
-      if (!option) throw conflict(`${this.places.nameOf(id)} doesn't offer "${one.trim()}", but ${all.join(' | ')}. Words of your own go in a reply, on a line below: threads write P${post} "…"`);
+      if (!option) throw conflict(`${this.places.nameOf(id)} doesn't offer "${one.trim()}", but ${all.join(' | ')}. Words of your own go in a reply, on a line below: thread write P${post} "…"`);
       return option;
     }))];
     if (found.length > 1 && !several) throw conflict(`${this.places.nameOf(id)} takes one of them: ${all.join(' | ')}`);

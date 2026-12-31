@@ -34,7 +34,7 @@ export function ComputersView({ computers, isAlone, version, newest, inviting, o
           </li>
         ))}
       </ul>
-      {computers.length > 0 && isAlone && !inviting && <p className="row">Begin a session on that computer, and tell it to work with agent threads.</p>}
+      {computers.length > 0 && isAlone && !inviting && <p className="row">Begin a session on that computer, and tell it to work with Thread.</p>}
     </Box>
   );
 }
@@ -45,11 +45,11 @@ function Inviting({ address, onAddress, lines, ends_at, onLeave }: NonNullable<P
     <div className="row inviting">
       {address !== null && (
         <label className="field">
-          <span className="field__name">The address of <code>threads</code>, as <code>uniac deploy</code> printed it</span>
+          <span className="field__name">The address of <code>thread</code>, as <code>uniac deploy</code> printed it</span>
           <Input autoFocus value={address} onChange={({ target }) => onAddress(target.value)} />
         </label>
       )}
-      {lines ? <><p>Run this on the computer that comes in:</p><Lines key={lines} lines={lines} /><Quiet>It works once, until <Time at={ends_at} />. The computer then shows here.</Quiet></> : <Quiet>It looks like https://threads-k3x9.uniac.app.</Quiet>}
+      {lines ? <><p>Run this on the computer that comes in:</p><Lines key={lines} lines={lines} /><Quiet>It works once, until <Time at={ends_at} />. The computer then shows here.</Quiet></> : <Quiet>It looks like https://thread-k3x9.uniac.app.</Quiet>}
       <div className="form__line"><Press variant="ghost" onClick={onLeave}>Close</Press></div>
     </div>
   );

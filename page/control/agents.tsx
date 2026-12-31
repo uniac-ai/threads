@@ -19,7 +19,7 @@ export const AgentsElement = defineElement<{
   onRemove: (agent: string) => void;
   /** Whose are being taken out. */
   removing: { at: string; form: ReactNode } | null;
-}, "threads/Agents">("threads/Agents");
+}, "thread/Agents">("thread/Agents");
 
 export function AgentsScreen() {
   const [begun, setBegun] = useState<string | null>(null);

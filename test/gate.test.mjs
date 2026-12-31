@@ -70,7 +70,7 @@ test('in a container the page asks its own address, and passes nothing on before
   await once(free, 'listening');
   const { port } = free.address();
   await new Promise((done) => { free.close(done); });
-  const program = spawn(process.execPath, [`--import=data:text/javascript,${encodeURIComponent(world)}`, fileURLToPath(new URL('../page/main.mjs', import.meta.url))], { env: { ...process.env, PORT: `${port}`, THREADS_URL: service.pages.url, THREADS_CONTAINER: '1' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const program = spawn(process.execPath, [`--import=data:text/javascript,${encodeURIComponent(world)}`, fileURLToPath(new URL('../page/main.mjs', import.meta.url))], { env: { ...process.env, PORT: `${port}`, THREAD_URL: service.pages.url, THREAD_CONTAINER: '1' }, stdio: ['ignore', 'pipe', 'inherit'] });
   t.after(() => program.kill());
   await once(program.stdout, 'data');
   const ask = async (host, path) => {

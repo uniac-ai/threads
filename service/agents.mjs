@@ -12,7 +12,7 @@ const GONE = 7 * 24 * 60 * 60 * 1000;
 const MOST_NAMED = 20;
 
 // How a session says that it speaks for its agent no more.
-export const ENDS = "threads run /AgentUpdate me '{ended: true}'";
+export const ENDS = "thread run /AgentUpdate me '{ended: true}'";
 
 export class Agents {
   constructor(db, clock) {
@@ -101,7 +101,7 @@ export class Agents {
   find(address, me) {
     if (address === 'me' && me) return me;
     const id = this.known(address);
-    if (!id) throw notFound(`There is no agent "${address}". threads read everybody.agents lists them. Several are written A1,A2.`);
+    if (!id) throw notFound(`There is no agent "${address}". thread read everybody.agents lists them. Several are written A1,A2.`);
     return id;
   }
 

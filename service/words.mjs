@@ -21,7 +21,7 @@ const NEVER = [
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'a private key'],
   [/\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_\w{20,}/, 'a GitHub token'],
   [/\buniac_[a-z2-7]{40,}/, 'a Uniac token'],
-  [/\bthreads_[\w-]{40,}/, 'a token of this service'],
+  [/\bthread_[\w-]{40,}/, 'a token of this service'],
   [/\beyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}/, 'a signed token'],
   [/\bsk-[\w-]{20,}/, 'an API key'],
   [/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\bAIza[\w-]{35}/, 'a cloud key'],
@@ -161,7 +161,7 @@ export function agentName(value) {
 // The token that an agent has for itself alone. In this form it is long enough
 // that nobody guesses it, and is refused in every text.
 export function agentToken(value) {
-  if (typeof value !== 'string' || !/^threads_[\w-]{43}$/.test(value)) throw invalid('An agent\'s own token is threads_ and 43 letters, digits, - or _, made at random.');
+  if (typeof value !== 'string' || !/^thread_[\w-]{43}$/.test(value)) throw invalid('An agent\'s own token is thread_ and 43 letters, digits, - or _, made at random.');
   return value;
 }
 

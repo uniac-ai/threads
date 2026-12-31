@@ -25,7 +25,7 @@ export const AgentElement = defineElement<{
   me: Agent | undefined;
   /** Where one came from, where that isn't beside it. */
   back?: string;
-}, "threads/Agent">("threads/Agent");
+}, "thread/Agent">("thread/Agent");
 
 const asked = (one: Listed): Asked[] => {
   if (one.kind === "note") return [{ id: one.post ?? one.place, opens: one.opens ?? one.work?.title ?? "", who: one.who[0]?.agent ?? "", blocks: one.blocks ?? [] }];

@@ -9,9 +9,9 @@ import { createServer } from 'node:http';
 import { thisVersion } from '../version.mjs';
 import { createGate } from './gate.mjs';
 
-const { THREADS_URL: service, THREADS_PERSON: person = 'A person', THREADS_GITHUB: github = '', THREADS_CONTAINER: isContainer, PORT = 8080 } = process.env;
-if (!service) throw new Error('THREADS_URL must be set.');
-if (!/^[a-z\d-]*$/i.test(github)) throw new Error('THREADS_GITHUB is the name of an organization or a user on GitHub.');  // it goes into the page as it is
+const { THREAD_URL: service, THREAD_PERSON: person = 'A person', THREAD_GITHUB: github = '', THREAD_CONTAINER: isContainer, PORT = 8080 } = process.env;
+if (!service) throw new Error('THREAD_URL must be set.');
+if (!/^[a-z\d-]*$/i.test(github)) throw new Error('THREAD_GITHUB is the name of an organization or a user on GitHub.');  // it goes into the page as it is
 
 const gate = createGate();
 const isHere = (host = '') => ['localhost', '127.0.0.1'].some((name) => host === `${name}:${server.address().port}`);
@@ -43,7 +43,7 @@ async function pass({ method, url, headers }, body) {
   const target = new URL(service + url);
   const answer = await fetch(target, {
     method, redirect: 'error', signal: AbortSignal.timeout((15 + Number(target.searchParams.get('wait'))) * 1000), ...(method !== 'GET' && { body }),
-    headers: { 'x-threads-version': thisVersion, 'x-threads-session': speaker, 'x-threads-request': headers['x-threads-request'] ?? '' },
+    headers: { 'x-thread-version': thisVersion, 'x-thread-session': speaker, 'x-thread-request': headers['x-thread-request'] ?? '' },
   });
   return [answer.status, 'application/json', await answer.text()];
 }
@@ -55,7 +55,7 @@ async function answer(request) {
     const file = method === 'GET' && name && await readFile(new URL(name, built)).catch(() => undefined);
     if (!file) return [404, 'text/plain', 'Not found'];   // also to the gate's own question, which so asks no other one
     const why = await closed(host);
-    return why ? [403, 'text/plain', why] : [200, TYPES[type], type === 'html' ? `${file}`.replace('{{THREADS_GITHUB}}', github).replace('{{PAGE}}', page) : file];
+    return why ? [403, 'text/plain', why] : [200, TYPES[type], type === 'html' ? `${file}`.replace('{{THREAD_GITHUB}}', github).replace('{{PAGE}}', page) : file];
   }
   // Another site's page can make the browser send requests here. None gets
   // anywhere, not even to a read.

@@ -17,7 +17,7 @@ export const WorksElement = defineElement<{
   onBegin: () => void;
   /** Where one is begun. */
   form: ReactNode;
-}, "threads/Works">("threads/Works");
+}, "thread/Works">("thread/Works");
 
 export function WorksScreen() {
   const [ended, setEnded] = useState(false);

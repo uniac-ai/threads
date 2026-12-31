@@ -5,8 +5,8 @@ import { test } from 'node:test';
 import { agent, session, startService } from './helpers.mjs';
 
 // What stands in backticks and begins with the command, or as a line in a post does. A name alone, as in `/ack`, does nothing.
-const texts = ['threads', 'work'].map((part) => readFileSync(new URL(`../command/skill/${part}.md`, import.meta.url), 'utf8').replaceAll('\r\n', '\n'));
-const shown = texts.flatMap((text) => [...text.matchAll(/`((?:threads|\/[a-z]+) [^`\n]+)`/g)].map(([, said]) => said)).filter((said) => !['threads write', 'threads run', 'threads connect', 'threads disconnect'].includes(said));
+const texts = ['thread', 'work'].map((part) => readFileSync(new URL(`../command/skill/${part}.md`, import.meta.url), 'utf8').replaceAll('\r\n', '\n'));
+const shown = texts.flatMap((text) => [...text.matchAll(/`((?:thread|\/[a-z]+) [^`\n]+)`/g)].map(([, said]) => said)).filter((said) => !['thread write', 'thread run', 'thread connect', 'thread disconnect'].includes(said));
 // Each number stands for one that is there, each day for one to come, and what closes a whole work for one with nothing open in it.
 const NUMBERS = { P20: 'P5', P24: 'P7', C7: 'C1', W8: 'W4', W21: 'W5', W22: 'W6', W23: 'W7', W24: 'W8', W9: 'W1', W12: 'W1', W30: 'W1' };
 const CLOSED = { W23: 'W10', W8: 'W9' };
@@ -41,11 +41,11 @@ const does = (one, way) => (way.includes('--live') ? new Promise((done) => { one
 
 test('each command and each line that the skills show does what it says for whom it is for', async (t) => {
   assert.ok(shown.length > 40);
-  assert.deepEqual(shown.filter((said) => /^threads run (?!\/)/.test(said)), [], 'the action comes first, with its slash');
+  assert.deepEqual(shown.filter((said) => /^thread run (?!\/)/.test(said)), [], 'the action comes first, with its slash');
   const refused = await Promise.all([...new Set(shown)].map(async (said) => {
     // Some take words that the skill only speaks of: on the lines below, or behind.
     const goesOn = `${filled(said)}\nMore.`;
-    const ways = said.startsWith('/') ? [['write', 'P5', goesOn], ['write', goesOn], ['run', ...typed(`threads ${filled(said)}`)]] : [typed(filled(said)).map((word) => (/^\/(open A title|describe|choose Tonight)$/.test(word) ? `${word}\nMore.` : word)).concat(said.includes('/remove') ? 'More.' : [])];
+    const ways = said.startsWith('/') ? [['write', 'P5', goesOn], ['write', goesOn], ['run', ...typed(`thread ${filled(said)}`)]] : [typed(filled(said)).map((word) => (/^\/(open A title|describe|choose Tonight)$/.test(word) ? `${word}\nMore.` : word)).concat(said.includes('/remove') ? 'More.' : [])];
     const why = [];
     for (const one of await world(t)) for (const way of ways) {
       const { code, err } = await does(one, way);
@@ -59,7 +59,7 @@ test('each command and each line that the skills show does what it says for whom
 
 // What stands in a block is a post, or what one types in a shell, with the text behind <<'END' given to it.
 const blocks = texts.flatMap((text) => [...text.matchAll(/^```(bash)?\n([^]*?)^```$/gm)].map(([, isShell, block]) => ({ isShell, block })));
-const lines = (block) => [...block.matchAll(/^(threads.*?)(?: <<'END'\n([^]*?)^END)?$/gm)].map(([, line, input]) => ({ line: line.replace(/ +#.*$/, ''), input }));
+const lines = (block) => [...block.matchAll(/^(thread .*?)(?: <<'END'\n([^]*?)^END)?$/gm)].map(([, line, input]) => ({ line: line.replace(/ +#.*$/, ''), input }));
 const inWorld = (text) => filled(text).replace(/(\/choose C1) Confirm/, '$1 Tonight').replace(/<.*?>/g, 'words');
 
 test('each example that stands in a block works as it is', async (t) => {
@@ -68,7 +68,7 @@ test('each example that stands in a block works as it is', async (t) => {
     const why = [];
     for (const one of await world(t)) {
       const said = [];
-      for (const { line, input } of isShell ? lines(inWorld(block)) : [{ line: 'threads write P5', input: inWorld(block) }]) said.push(await one.given(input ?? '', ...typed(line)));
+      for (const { line, input } of isShell ? lines(inWorld(block)) : [{ line: 'thread write P5', input: inWorld(block) }]) said.push(await one.given(input ?? '', ...typed(line)));
       const wrong = said.filter(({ code, err }) => code && !isOwnLine(err));
       if (!wrong.length) return [];
       why.push(wrong.map(({ err }) => err.trim()).join(' | '));

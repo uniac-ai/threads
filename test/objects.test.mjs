@@ -145,12 +145,12 @@ test('a list shows as much as one asks for, and where the rest begins', async (t
   assert.equal(name((await read(ben, `T1.posts:${reply}`)).lists[0].items[0]), reply);
 
   for (const [what, how, says] of [
-    ['T1.posts', '?all', /^posts go on growing, so they come in parts: threads read T1\.posts --max 100$/],
+    ['T1.posts', '?all', /^posts go on growing, so they come in parts: thread read T1\.posts --max 100$/],
     ['T1.steps', '', /^T1 has no steps, but unanswered, posts, works, members\.$/],
     ['W1.steps:W99', '', /^W99 isn't among these steps\.$/],
     ['T1', '?max=0', /^--max is a number from 1 to 100\.$/],
     ['T9', '', /^There is no thread, post or work "T9"/],
-    ['nobody', '', /^There is no "nobody": no agent has that name, and nobody has a turn there\. threads find looks for words\.$/],
+    ['nobody', '', /^There is no "nobody": no agent has that name, and nobody has a turn there\. thread find looks for words\.$/],
   ]) await assert.rejects(read(ben, what, how), refusedWith(2, says), what);
 });
 
@@ -163,7 +163,7 @@ test('a post that was read alone is read, and those before it stay new', async (
   assert.deepEqual(await news(), ['P2', 'P3', 'P4', 'P5']);
   await ben.speak('POST', '/v1/read', { posts: ['P4'], places: [] });
   assert.deepEqual(await news(), ['P2', 'P3', 'P5']);
-  assert.equal((await ben.write('T1', 'Four')).did[0], '3 posts under T1 are new to you: threads read T1.posts');
+  assert.equal((await ben.write('T1', 'Four')).did[0], '3 posts under T1 are new to you: thread read T1.posts');
   // It holds over a restart, and nothing of it is kept once all before it is read.
   await service.stop();
   await service.start();

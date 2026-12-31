@@ -33,7 +33,7 @@ export const ItemsElement = defineElement<Given & {
   onPin: (id: string, isPinned: boolean) => void;
   /** Puts one in a group, or in none. */
   onGroup: (id: string, group: string | null) => void;
-}, "threads/Items">("threads/Items");
+}, "thread/Items">("thread/Items");
 
 export function Items(given: Given) {
   const View = useView(ItemsElement);

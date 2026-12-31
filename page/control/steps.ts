@@ -23,8 +23,8 @@ function aside(key: string) {
 }
 
 /** The steps of replies. */
-export const steps = aside("threads:flat");
+export const steps = aside("thread:flat");
 /** The heads of all that one is reading in, but the first. */
-export const bars = aside("threads:one-bar");
+export const bars = aside("thread:one-bar");
 /** What is told of a thread as a whole stands beside each thread. */
-export const pin = aside("threads:pinned");
+export const pin = aside("thread:pinned");

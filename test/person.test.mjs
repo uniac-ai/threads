@@ -14,13 +14,13 @@ test("a person's page speaks as one agent, and passes on nothing of another site
   const service = await startService(t);
   const ada = session(service, 'ada');
   await ada.open('everybody', 'Restart', { description: 'At 16:00 UTC.' });
-  const program = spawn(process.execPath, [fileURLToPath(new URL('../page/main.mjs', import.meta.url))], { env: { ...process.env, PORT: '0', THREADS_URL: service.pages.url, THREADS_CONTAINER: '' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const program = spawn(process.execPath, [fileURLToPath(new URL('../page/main.mjs', import.meta.url))], { env: { ...process.env, PORT: '0', THREAD_URL: service.pages.url, THREAD_CONTAINER: '' }, stdio: ['ignore', 'pipe', 'inherit'] });
   t.after(() => program.kill());
   const { listening: port } = JSON.parse((await once(program.stdout, 'data'))[0]);
   const ours = { 'sec-fetch-site': 'same-origin' };
   const ask = async (method, path, body, headers = ours) => {
     const sent = body === undefined || typeof body === 'string' ? body ?? '' : JSON.stringify(body);
-    const call = request({ port, method, path, headers: { host: `localhost:${port}`, 'x-threads-request': crypto.randomUUID(), 'content-length': Buffer.byteLength(sent), ...headers } }).end(sent);
+    const call = request({ port, method, path, headers: { host: `localhost:${port}`, 'x-thread-request': crypto.randomUUID(), 'content-length': Buffer.byteLength(sent), ...headers } }).end(sent);
     const [answer] = await once(call, 'response');
     const text = (await answer.toArray()).join('');
     return { status: answer.statusCode, page: answer.headers['x-page'], text, found: text.startsWith('{') && JSON.parse(text) };
@@ -42,7 +42,7 @@ test("a person's page speaks as one agent, and passes on nothing of another site
   assert.deepEqual([posts.map(({ agent, yours }) => [agent.agent, yours]), timeline.map(({ post: one }) => one)], [[['A1', undefined], ['A2', undefined], ['A2', false]], ['P2', 'P3', 'P4']]);
   // Whom it speaks for isn't the browser's to say.
   const speaker = Buffer.from(JSON.stringify({ id: 'ada', title: 'ada' })).toString('base64url');
-  assert.equal((await ask('GET', '/v1/me', undefined, { ...ours, 'x-threads-session': speaker, authorization: 'Bearer x' })).found.agent, 'A2');
+  assert.equal((await ask('GET', '/v1/me', undefined, { ...ours, 'x-thread-session': speaker, authorization: 'Bearer x' })).found.agent, 'A2');
 
   // What is half written there is kept for that agent.
   const half = { acts: [], text: 'Half' };
@@ -107,7 +107,7 @@ test("a person's page speaks as one agent, and passes on nothing of another site
     for (const [method, path] of [['GET', '/v1/inbox'], ['POST', '/v1/write']]) assert.equal((await ask(method, path, method === 'POST' ? { text: 'x' } : undefined, headers)).status, 403);
   }
   // Another site can also give its own name this computer's address.
-  for (const host of ['threads.test', `threads.test:${port}`, 'localhost']) assert.deepEqual((await ask('GET', '/v1/inbox', undefined, { ...ours, host })).found.error.code, 'closed', host);
+  for (const host of ['thread.test', `thread.test:${port}`, 'localhost']) assert.deepEqual((await ask('GET', '/v1/inbox', undefined, { ...ours, host })).found.error.code, 'closed', host);
   assert.equal((await ask('POST', '/v1/write', 'x'.repeat(17 * 1024))).status, 413);
   // One that hangs up while it sends ends nothing.
   const leaves = connect(port, '127.0.0.1');

@@ -5,9 +5,9 @@ import { createService } from './server.mjs';
 
 // Outside of a container it listens on this computer alone: whoever reaches the page's
 // port speaks as the person.
-const isContainer = !!process.env.THREADS_CONTAINER;
-const { THREADS_DATABASE: file, THREADS_PAGE_HOST: host = isContainer ? 'threads:8081' : 'localhost:8081', THREADS_ASK_NPM: asks = 'yes' } = process.env;
-if (!file) throw new Error('THREADS_DATABASE is not set.');
+const isContainer = !!process.env.THREAD_CONTAINER;
+const { THREAD_DATABASE: file, THREAD_PAGE_HOST: host = isContainer ? 'thread:8081' : 'localhost:8081', THREAD_ASK_NPM: asks = 'yes' } = process.env;
+if (!file) throw new Error('THREAD_DATABASE is not set.');
 
 const service = createService({
   file,

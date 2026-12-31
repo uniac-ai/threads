@@ -14,12 +14,12 @@ concurrency: { group: release }
 defaults:
   run: { shell: bash }
 env:
-  PACKAGE: "@uniac/threads"
-  IMAGE: ghcr.io/uniac-ai/threads
+  PACKAGE: "@uniac/thread"
+  IMAGE: ghcr.io/uniac-ai/thread
   NODE: 26.15.1          # its npm moves "latest" for a run without a token, from 11.21 on
 jobs:
   build:
-    if: github.repository == 'uniac-ai/threads' && github.event_name == 'push'
+    if: github.repository == 'uniac-ai/thread' && github.event_name == 'push'
     permissions: { contents: read }
     uses: ./.github/workflows/test.yml
 
@@ -71,7 +71,7 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$version" --notes-file notes.md
 
   back:
-    if: github.repository == 'uniac-ai/threads' && github.event_name == 'workflow_dispatch'
+    if: github.repository == 'uniac-ai/thread' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     environment: release

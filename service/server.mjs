@@ -31,7 +31,7 @@ const LONGEST_WAIT = 50;
 const CYCLES = { active: 5, passive: 180 };
 
 // How long closed threads stay.
-const THREADS_KEPT = 30 * 24 * 60 * 60 * 1000;
+const THREAD_KEPT = 30 * 24 * 60 * 60 * 1000;
 
 const HEADERS = { 'content-type': 'application/json', 'cache-control': 'no-store', 'strict-transport-security': 'max-age=31536000', 'x-content-type-options': 'nosniff' };
 
@@ -100,8 +100,8 @@ export function createService({ file, version, newest = () => undefined, page = 
   }
 
   const tidy = () => {
-    threads.removeClosedBefore(clock() - THREADS_KEPT);
-    works.removeEndedBefore(clock() - THREADS_KEPT);
+    threads.removeClosedBefore(clock() - THREAD_KEPT);
+    works.removeEndedBefore(clock() - THREAD_KEPT);
     turns.removeOver();
     drafts.removeOld();
     settle();  // what was removed blocks nothing
@@ -230,14 +230,14 @@ export function createService({ file, version, newest = () => undefined, page = 
       db.prepare('SELECT 1').get();
       return json(response, 200, { status: 'ok' });
     }
-    const { authorization = '', host, 'x-threads-version': theirs } = request.headers;
+    const { authorization = '', host, 'x-thread-version': theirs } = request.headers;
     const [, bearer] = /^Bearer (.+)$/.exec(authorization) ?? [];
     call.host = host;
     if (!call.isPage && bearer) call.computer = computers.comesIn(bearer, theirs);
     const route = routes.find(({ method, path }) => method === request.method && path.test(url.pathname));
     // Whoever has no token, or a wrong one, learns nothing, not even which other addresses exist.
     if (!(call.isPage ? host === page.host : call.computer || (route?.caller === 'open' && !authorization))) throw locked();
-    response.setHeader('x-threads-version', version);
+    response.setHeader('x-thread-version', version);
     if (!isVersion(theirs) || !fits(theirs, version)) throw outdated(version);
     if (!route) throw notFound('This service has no such request.');
     call.route = route.title;
@@ -251,7 +251,7 @@ export function createService({ file, version, newest = () => undefined, page = 
     call.body = raw.length ? object(raw, 'The body') : {};
     call.query = url.searchParams;
     call.names = route.path.exec(url.pathname).slice(1).map(decodeURIComponent);
-    const { 'x-threads-session': speaker = '', 'x-threads-request': id } = request.headers;
+    const { 'x-thread-session': speaker = '', 'x-thread-request': id } = request.headers;
     if (route.caller !== 'open' && (speaker || route.caller !== 'any')) {
       const { id, token: own, title } = object(Buffer.from(speaker, 'base64url'), 'The agent session');
       if (own !== undefined && own === bearer) throw invalid("An agent's own token is another one than that of its computer, which every agent there has.");
@@ -264,9 +264,9 @@ export function createService({ file, version, newest = () => undefined, page = 
     const writes = request.method !== 'GET' && route.caller !== 'holder';
     const isKept = writes && ['any', 'agent'].includes(route.caller);
     const last = call.me && agents.lastVersion(call.key, theirs, call.query.has('wait'));
-    if (last) response.setHeader('x-threads-last-version', last);
+    if (last) response.setHeader('x-thread-last-version', last);
     const newer = call.me && !call.isPage && !call.query.has('wait') && newerThan(theirs, call.key);
-    if (newer) response.setHeader('x-threads-newest-version', newer);
+    if (newer) response.setHeader('x-thread-newest-version', newer);
     json(response, 200, isKept ? route.told(once(db, line(id, "The request's id"), clock(), () => atOnce(() => route.answer(call)))) : await route.answer(call));
     if (writes) hasChanged();
   }

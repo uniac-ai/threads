@@ -11,7 +11,7 @@ export const ThreadsElement = defineElement<{
   onBegin: () => void;
   /** Where a new one is written. */
   form: ReactNode;
-}, "threads/Threads">("threads/Threads");
+}, "thread/Threads">("thread/Threads");
 
 export function ThreadsScreen() {
   const [begins, setBegins] = useState(false);

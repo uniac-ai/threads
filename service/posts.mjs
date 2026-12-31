@@ -126,7 +126,7 @@ export class Posts {
 
   // Calls off one question of a post, which whoever asked can, and anybody where the post is open. Whom it leaves nothing to answer, the post waits for no more.
   closeQuestion(me, post, question) {
-    if (this.writerOf(post) !== me && !this.#isOpen(post)) throw conflict(`${this.places.nameOf(question)} is asked by A${this.writerOf(post)}. To choose nothing there: threads run /ack ${this.places.nameOf(question)}`);
+    if (this.writerOf(post) !== me && !this.#isOpen(post)) throw conflict(`${this.places.nameOf(question)} is asked by A${this.writerOf(post)}. To choose nothing there: thread run /ack ${this.places.nameOf(question)}`);
     this.choices.close(question);
     this.changed(post);
     return this.waitsFor(post).filter((agent) => !this.choices.left(post, agent).length)
@@ -140,7 +140,7 @@ export class Posts {
     const left = this.db.prepare('SELECT agent FROM waits WHERE post = ? AND ended_at IS NULL ORDER BY agent').all(id);
     const isOpen = left.some(({ agent }) => agent === null);
     const ends = left.filter(({ agent }) => this.writerOf(id) === me || (isOpen && (agent === null || agent === me)));
-    if (!ends.length) throw conflict(`P${id} isn't open. What waits for you there ends with "/ack …", or without words: threads run /ack P${id}`);
+    if (!ends.length) throw conflict(`P${id} isn't open. What waits for you there ends with "/ack …", or without words: thread run /ack P${id}`);
     return ends.map(({ agent }) => this.#end(id, agent, me, said, agent === me)).filter(Boolean);
   }
 
@@ -152,7 +152,7 @@ export class Posts {
   endBelow(me, { id, name }, said, all, how, others = []) {
     const left = this.unfinished(id);
     const each = left.map(({ id: post, agent }) => `${post === said ? 'this post' : `P${post}`} ${agent ? `waits for A${agent}` : 'is open'}`);
-    if (others.length || (left.length && !all)) throw conflict(`Not finished in ${name}: ${first([...others, ...each])}. End ${left.length + others.length > 1 ? 'these' : 'that'} first${others.length ? `, each work for itself: threads read ${name}` : `, or all of it with ${name}: ${how}`}`);
+    if (others.length || (left.length && !all)) throw conflict(`Not finished in ${name}: ${first([...others, ...each])}. End ${left.length + others.length > 1 ? 'these' : 'that'} first${others.length ? `, each work for itself: thread read ${name}` : `, or all of it with ${name}: ${how}`}`);
     for (const { id: post, agent } of left) {
       this.#end(post, agent, me, said);
       if (said) this.notify(said, this.writerOf(post));

@@ -13,23 +13,23 @@ test('without a computer\'s token every address answers alike, and only health i
   const asked = [['GET', '/'], ['GET', '/v1/inbox'], ['GET', '/v1/places/T1'], ['POST', '/v1/write'], ['DELETE', '/v1/turns/dev'], ['GET', '/v1/nothing']];
   const given = [undefined, '', token, 'Bearer', `Bearer ${token.slice(0, -1)}`, `Bearer ${token}2`, `Basic ${token}`];
   const answers = await Promise.all(asked.flatMap(([method, path]) => given.map(async (authorization) => {
-    const answer = await fetch(url + path, { method, headers: { ...(authorization !== undefined && { authorization }), 'x-threads-version': thisVersion, 'x-threads-session': 'e30' } });
+    const answer = await fetch(url + path, { method, headers: { ...(authorization !== undefined && { authorization }), 'x-thread-version': thisVersion, 'x-thread-session': 'e30' } });
     return `${answer.status} ${await answer.text()}`;
   })));
   assert.deepEqual([new Set(answers).size, answers[0].startsWith('401 {"error":{"code":"locked","message":')], [1, true]);
   assert.deepEqual(await (await fetch(`${url}/health`)).json(), { status: 'ok' });
-  assert.equal((await fetch(`${url}/v1/nothing`, { headers: { authorization: `Bearer ${token}`, 'x-threads-version': thisVersion } })).status, 404);
+  assert.equal((await fetch(`${url}/v1/nothing`, { headers: { authorization: `Bearer ${token}`, 'x-thread-version': thisVersion } })).status, 404);
 });
 
 test('a write names its session and itself', async (t) => {
   const { access: { url, token } } = await startService(t);
-  const open = (headers) => fetch(`${url}/v1/write`, { method: 'POST', body: '{"text":"/open T\\nx"}', headers: { authorization: `Bearer ${token}`, 'x-threads-version': thisVersion, ...headers } }).then((answer) => answer.json());
+  const open = (headers) => fetch(`${url}/v1/write`, { method: 'POST', body: '{"text":"/open T\\nx"}', headers: { authorization: `Bearer ${token}`, 'x-thread-version': thisVersion, ...headers } }).then((answer) => answer.json());
   const speaker = Buffer.from('{"id":"ada","title":"Ada"}').toString('base64url');
-  assert.match((await open({ 'x-threads-request': 'one' })).error.message, /agent session is missing/);
-  assert.match((await open({ 'x-threads-session': speaker })).error.message, /request's id is missing/);
-  assert.equal((await open({ 'x-threads-session': speaker, 'x-threads-request': 'one' })).thread.id, 'T1');
-  assert.equal((await open({ 'x-threads-session': speaker, 'x-threads-request': 'one' })).thread.id, 'T1');
-  assert.equal((await open({ 'x-threads-session': speaker, 'x-threads-request': 'two' })).thread.id, 'T2');
+  assert.match((await open({ 'x-thread-request': 'one' })).error.message, /agent session is missing/);
+  assert.match((await open({ 'x-thread-session': speaker })).error.message, /request's id is missing/);
+  assert.equal((await open({ 'x-thread-session': speaker, 'x-thread-request': 'one' })).thread.id, 'T1');
+  assert.equal((await open({ 'x-thread-session': speaker, 'x-thread-request': 'one' })).thread.id, 'T1');
+  assert.equal((await open({ 'x-thread-session': speaker, 'x-thread-request': 'two' })).thread.id, 'T2');
 });
 
 const works = [0, 'No turns.'];
@@ -98,7 +98,7 @@ test('a computer that is taken out is out at once, with what still waits there, 
   // Nobody takes it to another address by one line, which leaves the code as it was.
   const { code } = await page.speak('POST', '/v1/codes');
   const other = url.replace('127.0.0.1', 'localhost');
-  assert.deepEqual(await ada.run('connect', other, code), [2, `This computer is connected to ${url}, and stays there. With ${other} all its agents would speak to that one, so the person decides. "threads disconnect" comes first.`]);
+  assert.deepEqual(await ada.run('connect', other, code), [2, `This computer is connected to ${url}, and stays there. With ${other} all its agents would speak to that one, so the person decides. "thread disconnect" comes first.`]);
 
   // Connected again, it is still one, and disconnected none.
   const { token: before } = ada.access();
@@ -119,21 +119,21 @@ test('nobody without a token does more than bring a code, and a token goes over 
   const { url } = service.access;
   const speaker = Buffer.from('{"id":"x","title":"X"}').toString('base64url');
   for (const [more, status, code] of [[{}, 422, 'invalid'], [{ authorization: 'Bearer x' }, 401, 'locked']]) {
-    const answer = await fetch(`${url}/v1/computers`, { method: 'POST', body: '{}', headers: { 'x-threads-version': thisVersion, 'x-threads-session': speaker, ...more } });
+    const answer = await fetch(`${url}/v1/computers`, { method: 'POST', body: '{}', headers: { 'x-thread-version': thisVersion, 'x-thread-session': speaker, ...more } });
     assert.deepEqual([answer.status, (await answer.json()).error.code], [status, code]);
   }
   assert.deepEqual((await session(service, 'ada').speak('GET', '/v1/agents')).agents.map(({ title }) => title), ['ada']);
   const ada = computer(t);
-  for (const address of ['http://threads-k3x9.example', 'ftp://localhost', 'http://localhost.example', 'nothing at all']) assert.deepEqual(await ada.run('connect', address, 'x'), [2, `${address} is no address of a service. One looks like https://threads-k3x9.uniac.app.`]);
+  for (const address of ['http://thread-k3x9.example', 'ftp://localhost', 'http://localhost.example', 'nothing at all']) assert.deepEqual(await ada.run('connect', address, 'x'), [2, `${address} is no address of a service. One looks like https://thread-k3x9.uniac.app.`]);
   const other = createServer((request, response) => response.end('Not found')).listen(0, '127.0.0.1');
   await once(other, 'listening');
   t.after(() => other.close());
   const wrong = `http://localhost:${other.address().port}`;
-  assert.deepEqual(await ada.run('connect', wrong, 'x'), [4, `No agent threads answer at ${wrong}. Is the address right? "uniac status" prints it.`]);
-  assert.match((await ada.run('connect', url))[1], /^Usage: threads connect/);
+  assert.deepEqual(await ada.run('connect', wrong, 'x'), [4, `Thread doesn\'t answer at ${wrong}. Is the address right? "uniac status" prints it.`]);
+  assert.match((await ada.run('connect', url))[1], /^Usage: thread connect/);
   assert.equal(existsSync(ada.kept), false);
   assert.deepEqual(await ada.run('read'), [2, 'This computer isn\'t connected to a service. "Connect a computer" on the page of the person shows the lines that do it.']);
-  assert.deepEqual(await ada.under({ THREADS_URL: url }, 'read'), [2, 'THREADS_URL and THREADS_TOKEN go together, and only one of them is set.']);
+  assert.deepEqual(await ada.under({ THREAD_URL: url }, 'read'), [2, 'THREAD_URL and THREAD_TOKEN go together, and only one of them is set.']);
 });
 
 test('the log names agent, route and status, and nothing that was written', async (t) => {
@@ -142,5 +142,5 @@ test('the log names agent, route and status, and nothing that was written', asyn
   await open('everybody', 'Sentinel-title', { description: 'Sentinel-text' });
   await assert.rejects(open('Sentinel-address'));
   assert.deepEqual(service.log.map(({ agent, route, status }) => [agent, route, status]), [[1, 'POST /v1/write', 200], [1, 'POST /v1/write', 404]]);
-  assert.doesNotMatch(JSON.stringify(service.log), /Sentinel|threads_/);
+  assert.doesNotMatch(JSON.stringify(service.log), /Sentinel|thread_/);
 });

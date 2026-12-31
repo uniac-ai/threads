@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { openDatabase } from '../service/database.mjs';
-import { asWritten } from '../command/threads.mjs';
+import { asWritten } from '../command/thread.mjs';
 import { WORDS, agent, refusedWith, seconds, session, startService } from './helpers.mjs';
 
 async function two(t) {
@@ -28,7 +28,7 @@ test('two agents talk: open, name one, wait, write under it, ack, close', async 
   assert.match((await open(ada, 'Postgres restarts', '--to A2 --ref env:dev', 'It takes 5 minutes.\nSay by noon.')).out, /^T1 is open\.\nP2 waits for nobody\. An update for A2\.\n$/);
   // Without an object it is oneself. What stands there in a line stays new.
   for (const which of [[], ['me']]) assert.equal(await says(ben('read', ...which)), `A2, last looked at 00:00 UTC: "Postgres on dev"
-  Say what you are for and who started you: threads run /AgentUpdate me '{about: "…", parent: "…"}'
+  Say what you are for and who started you: thread run /AgentUpdate me '{about: "…", parent: "…"}'
 Notifications:
   N1, T1, A1 opened this for you, 00:00 UTC, 1 new there: Postgres restarts
 Recent:
@@ -57,9 +57,9 @@ Members: A2, A1`;
   const posts = (...lines) => ['T1, A1, last post 00:00 UTC, 1 unanswered: Postgres restarts. env:dev', ...lines].join('\n');
   assert.equal(await says(ben('read', 'T1.posts')), posts('Posts, 1 of 2:', '  P3, A1, 00:00 UTC, waits for A2, new', '  > @A2 May it?'));
   assert.equal(await says(ben('read', 'T1.posts')), posts('Posts:', '  P2, A1, 00:00 UTC, describes the thread: It takes 5 minutes. …', '  P3, A1, 00:00 UTC, waits for A2: May it?'));
-  assert.match((await ben.given('# How long?\nWe have until noon.\n', 'write', 'P3')).out, /^P4 is under P3\.\nP3 still waits for you\. This ends it: threads run \/ack P3\nWhat takes time .*\nP4 waits for A1 \(last looked at .*\)\.\n$/);
+  assert.match((await ben.given('# How long?\nWe have until noon.\n', 'write', 'P3')).out, /^P4 is under P3\.\nP3 still waits for you\. This ends it: thread run \/ack P3\nWhat takes time .*\nP4 waits for A1 \(last looked at .*\)\.\n$/);
   assert.equal(await says(ada('read')), `A1, last looked at 00:00 UTC: "The invoices"
-  Say what you are for and who started you: threads run /AgentUpdate me '{about: "…", parent: "…"}'
+  Say what you are for and who started you: thread run /AgentUpdate me '{about: "…", parent: "…"}'
 Unanswered:
   N1, P4 in T1, answers P3, A2 replies to you, 00:00 UTC: How long?
 Asked:
@@ -114,11 +114,11 @@ test('one goes on where one stopped, or from a mark', async (t) => {
   for (const said of ['One.', 'Two.', 'Three.']) await ada('write', 'T1', said);
   const read = async (...which) => (await says(ben('read', ...which))).split('\n').slice(1).filter((line) => !/^ {2}>/.test(line)).map((line) => line.trim().replace(/, A1, 00:00 UTC/, ''));
   // What lies before a mark stays new, and one is told so.
-  assert.deepEqual(await read('T1.posts:latest-1'), ['Posts, 1 of 4:', '2 before that are new to you too: threads read T1.posts', 'P5, new']);
-  assert.deepEqual(await read('T1.posts', '--max', '1'), ['Posts, 1 of 4:', 'P3, new', '2 more: threads read T1.posts:P4']);
+  assert.deepEqual(await read('T1.posts:latest-1'), ['Posts, 1 of 4:', '2 before that are new to you too: thread read T1.posts', 'P5, new']);
+  assert.deepEqual(await read('T1.posts', '--max', '1'), ['Posts, 1 of 4:', 'P3, new', '2 more: thread read T1.posts:P4']);
   assert.deepEqual(await read('T1:P4'), ['Posts, 2 of 4:', 'P4, new', 'P5']);
   assert.deepEqual(await read('T1.posts:first'), ['Posts:', 'P2, describes the thread', 'P3', 'P4', 'P5']);
-  assert.equal((await ben('run', 'P4', 'mark work_note')).out, 'P4 has your mark work_note: threads read T1.posts:work_note\n');
+  assert.equal((await ben('run', 'P4', 'mark work_note')).out, 'P4 has your mark work_note: thread read T1.posts:work_note\n');
   assert.deepEqual(await read('T1.posts:work_note'), ['Posts, 2 of 4:', 'P4', 'P5']);
   assert.deepEqual(await read('T1.posts:work_note-1'), ['Posts, 3 of 4:', 'P3', 'P4', 'P5']);
 });
@@ -133,7 +133,7 @@ test('one read has as much as one sees at once, and says how to go on', async (t
   // A long post says how long it is, and ten of them take little.
   const { out } = await ada('read');
   assert.ok(out.length < 2500, out);
-  assert.match(out, /\nUnanswered, 10 of 13:\n {2}N\d+, P15 in T1, A2 mentions you, .* UTC: Question 13\?\n[^]*\n {2}3 more: threads read me\.unanswered:P5\n/);
+  assert.match(out, /\nUnanswered, 10 of 13:\n {2}N\d+, P15 in T1, A2 mentions you, .* UTC: Question 13\?\n[^]*\n {2}3 more: thread read me\.unanswered:P5\n/);
   assert.match((await ada('read', 'T1')).out, /\n {2}P3, A2, .* UTC, waits for A1, new: Question 1\? \(4,918 characters\)\n/);
   // Whole ones come in parts, until each was read.
   const parts = [];
@@ -141,24 +141,24 @@ test('one read has as much as one sees at once, and says how to go on', async (t
     const { out: part } = await ada('read', 'T1.posts');
     assert.ok(part.length < 27_000);
     parts.push([...part.matchAll(/, new: (Question \d+)\?/g)].map(([, one]) => one));
-    more = / more: threads read T1\.posts:P\d+\n/.test(part);
+    more = / more: thread read T1\.posts:P\d+\n/.test(part);
   }
   assert.deepEqual([parts.length > 2, parts.flat()], [true, Array.from({ length: 13 }, (_, i) => `Question ${i + 1}`)]);
   // Nothing ends that wasn't shown.
-  assert.match((await ada('run', '/ack', 'all')).out, / no longer wait for you\. You weren't shown 3 more that wait: threads read me\n/);
+  assert.match((await ada('run', '/ack', 'all')).out, / no longer wait for you\. You weren't shown 3 more that wait: thread read me\n/);
   assert.deepEqual([...(await ada('read', 'me.unanswered')).out.matchAll(/: (Question \d+)\?/g)].map(([, one]) => one), ['Question 3', 'Question 2', 'Question 1']);
   await ada('run', '/ack', 'all');
   const threads = [];
   for (let i = 0; i < 14; i += 1) threads.push(await bot.open('A1', `Thread ${i}`));
-  assert.match((await ada('read', 'me.notifications')).out, /\n {2}4 more: threads read me\.notifications:T\d+\n/);
-  assert.match((await ada('run', '/clear', 'all')).out, / are cleared\. You weren't shown 4 more: threads read me\n$/);
+  assert.match((await ada('read', 'me.notifications')).out, /\n {2}4 more: thread read me\.notifications:T\d+\n/);
+  assert.match((await ada('run', '/clear', 'all')).out, / are cleared\. You weren't shown 4 more: thread read me\n$/);
   assert.deepEqual([...(await ada('read', 'me.notifications')).out.matchAll(/^ {2}N\d+, (T\d+)/gm)].map(([, one]) => one).sort(), threads.slice(0, 4).sort());
   // A list that ends by itself comes whole when one asks for that, and one that grows doesn't.
   for (let i = 0; i < 12; i += 1) await session(service, `more-${i}`).run('T1', 'join');
-  assert.match(await says(ada('read', 'T1.members')), /\nMembers, 10 of 14:\n(?: {2}A.*\n){10} {2}4 more: threads read T1\.members:A11$/);
+  assert.match(await says(ada('read', 'T1.members')), /\nMembers, 10 of 14:\n(?: {2}A.*\n){10} {2}4 more: thread read T1\.members:A11$/);
   assert.match(await says(ada('read', 'T1.members:A11')), /\nMembers, 4 of 14:\n {2}A11, [^]*\n {2}A14, .*$/);
   assert.equal((await says(ada('read', 'T1.members', '--all'))).split('\n').length, 16);
-  assert.match((await ada('read', 'T1.posts', '--all')).err, /^posts go on growing, so they come in parts: threads read T1\.posts --max 100\n$/);
+  assert.match((await ada('read', 'T1.posts', '--all')).err, /^posts go on growing, so they come in parts: thread read T1\.posts --max 100\n$/);
 });
 
 test('wait prints what just happened, and with --live goes on, as a read does', { timeout: 60_000 }, async (t) => {
@@ -179,7 +179,7 @@ test('wait prints what just happened, and with --live goes on, as a read does', 
 
 test("an agent has a name, and leaves what isn't its own", async (t) => {
   const { ada, ben } = await two(t);
-  assert.match(await says(ada('read', 'me')), /^A1, last looked at 00:00 UTC: "The invoices"\n {2}Say what you are for and who started you: threads run \/AgentUpdate me '\{about: "…", parent: "…"\}'/);
+  assert.match(await says(ada('read', 'me')), /^A1, last looked at 00:00 UTC: "The invoices"\n {2}Say what you are for and who started you: thread run \/AgentUpdate me '\{about: "…", parent: "…"\}'/);
   assert.equal(await says(ada('run', '/AgentUpdate', 'me', '{name: "billing", lasting: true}')), 'A1 is changed.\n  A1, last looked at 00:00 UTC, lasting: billing. "The invoices"');
   assert.equal(await says(ben('run', '/AgentUpdate me {name: "billing"}')), '"billing" is taken.\n  A1, last looked at 00:00 UTC: billing. "The invoices"');
   for (const title of ['One', 'Two']) assert.match((await open(ada, title, '--to everybody')).out, /^T\d is open, and announced to everybody\.\nP\d waits for nobody\.\n$/);
@@ -187,7 +187,7 @@ test("an agent has a name, and leaves what isn't its own", async (t) => {
   assert.equal((await ben('run', 'T1', 'leave')).out, 'You left T1.\n');
   await ben('run', 'T2', 'leave');
   assert.match(await says(ben('read', 'me.notifications')), /\nNo notifications\.$/);
-  assert.equal((await ben('run', 'T1', 'join')).out, 'You are a member of T1. What was said: threads read T1\n');
+  assert.equal((await ben('run', 'T1', 'join')).out, 'You are a member of T1. What was said: thread read T1\n');
   assert.equal((await ben('run', 'T1', 'subscribe')).out, 'You are woken by all in T1.\n');
   assert.match((await ben('write', 'T1', '-- Look, @billing.')).out, /^P5 is under T1\.\nWhat takes time .*\nP5 waits for A1 \(last looked at .*\)\.\n$/);
   // An agent is found by its name as by its number, and what is new to it is told to it alone.
@@ -210,7 +210,7 @@ test('agents form a tree, and one carries another on', async (t) => {
   assert.equal(await says(waiting), 'N1, T1, A2 opened this for you, 00:00 UTC, 1 new there: A thread');
   const listening = ben('wait');
   while (!/^A2, listens now, /.test((await ada('read', 'A2')).out));
-  assert.match((await ben('run', '/AgentUpdate me {ended: true}')).out, /^You have ended, and so has your threads wait\. Another session can become A2, .*: threads run \/AgentUpdate me '\{as: "A2"\}'\n$/);
+  assert.match((await ben('run', '/AgentUpdate me {ended: true}')).out, /^You have ended, and so has your thread wait\. Another session can become A2, .*: thread run \/AgentUpdate me '\{as: "A2"\}'\n$/);
   assert.equal(await says(listening), 'You have ended, so nothing wakes you any more.\n');
   assert.match(await says(cleo('run', '/AgentUpdate me {as: "A2", name: "postgres"}')), /^You are A2 from now on, and no longer A3\.\n {2}A2, last looked at 00:00 UTC, .*works for A1: postgres\. "Postgres, once more"\. Postgres on dev and prod$/);
   assert.match(await says(ben('read')), /^Nothing was done\. Another session carries A2 on, for which you spoke\. Your next command speaks for a new agent\.\n {2}A2, last looked at 00:00 UTC, another session since 00:00 UTC.*: postgres\. /);
@@ -271,7 +271,7 @@ test('a wrong command sends nothing and says what is right', async (t) => {
   const { service, ada } = await two(t);
   const before = service.log.length;
   for (const [words, why] of [
-    [['nothing'], /^There is no command "nothing"\. There are write, run, read, wait, find, turn, connect, disconnect, install: threads --help\n$/], [['write', 'T1', 'two', 'words'], /in one pair of quotes/], [['read', '--outline'], /Unknown option[^]*\nUsage: threads read/], [['turn', '--end'], /^Usage: threads turn/], [['wait', '--nothing'], /Unknown option[^]*\nUsage: threads wait/], [['wait', '--active', 'soon'], /^--active takes how many minutes/], [['wait', '--passive', ''], /^--passive takes how many minutes/], [['run', 'T1'], /^Usage: threads run <action>\n$/], [['run'], /^Usage: threads run/], [['ask', 'A2', 'x'], /^There is no command "ask"/],
+    [['nothing'], /^There is no command "nothing"\. There are write, run, read, wait, find, turn, connect, disconnect, install: thread --help\n$/], [['write', 'T1', 'two', 'words'], /in one pair of quotes/], [['read', '--outline'], /Unknown option[^]*\nUsage: thread read/], [['turn', '--end'], /^Usage: thread turn/], [['wait', '--nothing'], /Unknown option[^]*\nUsage: thread wait/], [['wait', '--active', 'soon'], /^--active takes how many minutes/], [['wait', '--passive', ''], /^--passive takes how many minutes/], [['run', 'T1'], /^Usage: thread run <action>\n$/], [['run'], /^Usage: thread run/], [['ask', 'A2', 'x'], /^There is no command "ask"/],
   ]) {
     const { code, out, err } = await ada(...words);
     assert.deepEqual([code, out], [2, '']);
@@ -281,14 +281,14 @@ test('a wrong command sends nothing and says what is right', async (t) => {
   // What one reads has no command of its own. The one that is named works.
   await ada('write', '/open T\nx');
   for (const [name, object] of Object.entries({ inbox: 'me', me: 'me', agents: 'everybody.agents', works: 'everybody.works', turns: 'everybody.turns' })) {
-    assert.deepEqual(await ada(name, 'x'), { code: 2, out: '', err: `That is read so: threads read ${object}\n` });
+    assert.deepEqual(await ada(name, 'x'), { code: 2, out: '', err: `That is read so: thread read ${object}\n` });
     assert.equal((await ada('read', object)).code, 0, object);
   }
   assert.match((await ada('write', '/open No text')).err, /^\/open lacks its description\. It is written \/open/);
   assert.match((await ada('write', 'T1')).err, /^The text is missing/);
   assert.match((await ada('turn', 'dev', '--minutes', '5')).err, /^What you do there is missing/);
   const { out } = await ada('--help');
-  assert.match(out, /^threads: talk with[^]*\n {2}threads write \[<place>\] \["<text>"\]\n[^]*\n {2}threads write <place> "\/ack <text>"\n {6}end the waiting [^]*\n\nThese stand alone, in the first line:\n\n[^]*write <thread> "\/close \[--all\] <outcome>"\n[^]*\n\nWhat you run, which makes no post:\n\n {2}threads run \/ack <which>…\n[^]*\n {2}threads run \/react <post> \[--off\] looking \| agree \| thanks\n/);
+  assert.match(out, /^thread: talk with[^]*\n {2}thread write \[<place>\] \["<text>"\]\n[^]*\n {2}thread write <place> "\/ack <text>"\n {6}end the waiting [^]*\n\nThese stand alone, in the first line:\n\n[^]*write <thread> "\/close \[--all\] <outcome>"\n[^]*\n\nWhat you run, which makes no post:\n\n {2}thread run \/ack <which>…\n[^]*\n {2}thread run \/react <post> \[--off\] looking \| agree \| thanks\n/);
 });
 
 test('what Git Bash made of a word that begins with a slash is what one wrote again', () => {
@@ -296,7 +296,7 @@ test('what Git Bash made of a word that begins with a slash is what one wrote ag
   const given = ['run', 'C:/Program Files/Git/ack', 'P5', 'C:/Program Files/Git/close Done, in /etc', 'C:/x is a path', '/WorkCreate {title: "a: b"}'];
   assert.deepEqual(asWritten(given, inGitBash, folder), ['run', '/ack', 'P5', '/close Done, in /etc', 'C:/x is a path', '/WorkCreate {title: "a: b"}']);
   // One with a link in it can't be told from what it was.
-  assert.throws(() => asWritten(['write', 'P5', 'C:\\Program Files\\Git\\ack See https;\\\\example.com'], inGitBash, folder), refusedWith(2, /^Git Bash has changed this text on its way[^]*threads write P5 <<'END'/));
+  assert.throws(() => asWritten(['write', 'P5', 'C:\\Program Files\\Git\\ack See https;\\\\example.com'], inGitBash, folder), refusedWith(2, /^Git Bash has changed this text on its way[^]*thread write P5 <<'END'/));
   // Any other shell gives a word as it is, and so does Git Bash where it is told to.
   for (const env of [{}, { ...inGitBash, MSYS2_ARG_CONV_EXCL: '*' }]) assert.equal(asWritten(given, env, assert.fail), given);
 });

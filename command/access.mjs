@@ -6,7 +6,7 @@ import { linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-export const home = process.env.THREADS_HOME ?? join(homedir(), '.agent-threads');
+export const home = process.env.THREAD_HOME ?? join(homedir(), '.thread');
 const file = join(home, 'access.json');
 
 // What a file here holds, if there is one: another session may take it away at any moment.

@@ -16,7 +16,7 @@ let loads = 0;
 function browser() {
   const storage = { setItem(key, value) { this[key] = value; }, getItem(key) { return this[key] ?? null; }, removeItem(key) { delete this[key]; } };
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, get: () => storage });
-  const entries = () => Object.entries(storage).filter(([key]) => key.startsWith('threads:'));
+  const entries = () => Object.entries(storage).filter(([key]) => key.startsWith('thread:'));
   return {
     open: () => import(`./drafts.ts?${loads += 1}`),
     kept: () => entries().filter(([, entry]) => !entry.startsWith('{"acts":[],"text":""')).map(([key]) => key).sort(),
@@ -41,9 +41,9 @@ test('what somebody typed is there again, with its actions, until it is cancelle
   assert.deepEqual(again.typedAt(), ['P7']);
   types(again, 'P7', { ...ask, text: 'May it go now?' });
   again.drop('nothing');
-  assert.deepEqual(kept(), ['threads:draft:P7', 'threads:draft:T1']);
+  assert.deepEqual(kept(), ['thread:draft:P7', 'thread:draft:T1']);
   t.mock.timers.tick(2 * DAY);
-  assert.deepEqual([(await open()).typedAt(), kept()], [['P7'], ['threads:draft:P7']]);
+  assert.deepEqual([(await open()).typedAt(), kept()], [['P7'], ['thread:draft:P7']]);
 });
 
 test('what nobody typed, and what the service would refuse to hold, is never kept', async (t) => {
@@ -52,13 +52,13 @@ test('what nobody typed, and what the service would refuse to hold, is never kep
   page.write('T1', NOTHING, () => ({ draft: words('What it is about.', { action: 'describe', fields: { title: 'A thread' } }), isGiven: true }));
   assert.deepEqual([page.typedAt(), kept()], [[], []]);
   types(page, 'P7', words('It goes to ada'));
-  assert.deepEqual(kept(), ['threads:draft:P7']);
+  assert.deepEqual(kept(), ['thread:draft:P7']);
   types(page, 'P7', words('It goes to ada@example.com'));
   assert.deepEqual([page.typedAt(), kept()], [['P7'], []]);
   types(page, 'P7', words('It goes', { action: 'ask', fields: { to: `gh${'p'}_${'a'.repeat(30)}` } }));
   assert.deepEqual(kept(), []);
   types(page, 'P7', words('It goes to Ada'));
-  assert.deepEqual(kept(), ['threads:draft:P7']);
+  assert.deepEqual(kept(), ['thread:draft:P7']);
 });
 
 test('what is sent stays until the service has it, and what it refuses is there again before what was written since', async (t) => {
@@ -66,7 +66,7 @@ test('what is sent stays until the service has it, and what it refuses is there 
   const [first, next, bare] = [words('First.'), words('Next.'), words('', { action: 'close', fields: {} })];
   types(page, 'P7', first);
   page.send('P7', first);
-  assert.deepEqual([page.typedAt(), kept(), (await open()).typedAt()], [['P7'], ['threads:draft:P7'], ['P7']]);
+  assert.deepEqual([page.typedAt(), kept(), (await open()).typedAt()], [['P7'], ['thread:draft:P7'], ['P7']]);
   page.settle('P7', first, true);
   assert.deepEqual([page.typedAt(), kept()], [[], []]);
   page.send('P7', first);
@@ -87,13 +87,13 @@ test('what is sent stays until the service has it, and what it refuses is there 
 test('what this release could not have written goes, each entry by itself, and the rest is there again', async (t) => {
   const { open, page, kept } = await alone(t);
   types(page, 'P7', words('Good.', { action: 'ask', fields: { to: 'A2' } }));
-  const good = localStorage.getItem('threads:draft:P7');
+  const good = localStorage.getItem('thread:draft:P7');
   const like = (change) => JSON.stringify({ ...JSON.parse(good), ...change });
   const bad = [good.slice(0, 20), '', 'null', '7', '{}', like({ acts: undefined }), like({ acts: {} }), like({ acts: [null] }), like({ acts: [{ action: 'ask' }] }), like({ acts: [{ fields: {} }] }),
     like({ acts: [{ action: 'ask', fields: 'A2' }] }), like({ acts: [{ action: 'ask', fields: { to: ['A2'] } }] }), like({ text: undefined }), like({ text: ['Good.'] }), like({ changed: undefined })];
-  for (const [i, entry] of bad.entries()) localStorage.setItem(`threads:draft:P${100 + i}`, entry);
-  localStorage.setItem('threads:other', 'null');
-  assert.deepEqual([(await open()).typedAt(), kept()], [['P7'], ['threads:draft:P7', 'threads:other']]);
+  for (const [i, entry] of bad.entries()) localStorage.setItem(`thread:draft:P${100 + i}`, entry);
+  localStorage.setItem('thread:other', 'null');
+  assert.deepEqual([(await open()).typedAt(), kept()], [['P7'], ['thread:draft:P7', 'thread:other']]);
 });
 
 test('where the browser keeps nothing more, or nothing at all, one writes on without it', async (t) => {
@@ -183,7 +183,7 @@ test('what is begun on one device is there on another, and once it is sent there
   await computer.opens();
   await phone.opens();
   await computer.types('Begun', 999);
-  assert.deepEqual([service.saves, computer.kept()], [0, ['threads:draft:P7']]);
+  assert.deepEqual([service.saves, computer.kept()], [0, ['thread:draft:P7']]);
   await computer.types('Begun here');
   assert.deepEqual([service.saves, computer.entries()], [1, []]);
   assert.deepEqual([await phone.looks(), phone.shows()], [['P7'], 'Begun here']);

@@ -13,9 +13,9 @@ export const FormElement = defineElement<{
   refused: string | null;
   onSend: () => void;
   onCancel: () => void;
-}, "threads/Form">("threads/Form");
+}, "thread/Form">("thread/Form");
 
-export const ActElement = defineElement<{ name: string; /** It stands at the end of a line. */ small: boolean; onAct: () => void; acting: boolean; done: boolean; refused: string | null }, "threads/Act">("threads/Act");
+export const ActElement = defineElement<{ name: string; /** It stands at the end of a line. */ small: boolean; onAct: () => void; acting: boolean; done: boolean; refused: string | null }, "thread/Act">("thread/Act");
 
 /** Does a deed. What nobody changed in it stays as it is `given`. */
 export function Form({ deed, given, onLeave }: { deed: Deed; given: Said; onLeave: () => void }) {

@@ -55,7 +55,7 @@ test('a session carries on an agent that has ended, with all that is that agent\
   await ada.close(closed, 'Over.');
   const other = await cleo.open('everybody', 'Of cleo');
   await ben.speak('PUT', '/v1/turns/dev', { what: 'x', minutes: 5 });
-  await assert.rejects(as(cleo, 'releases'), refusedWith(2, /^A session speaks for A2\. Another one can become it once that one says threads run \/AgentUpdate me '\{ended: true\}'\.\n {2}A2, last looked at .*: releases\. "ben"/));
+  await assert.rejects(as(cleo, 'releases'), refusedWith(2, /^A session speaks for A2\. Another one can become it once that one says thread run \/AgentUpdate me '\{ended: true\}'\.\n {2}A2, last looked at .*: releases\. "ben"/));
   await assert.rejects(end(ben), refusedWith(2, /You have a turn on dev/));
   await ben.speak('DELETE', '/v1/turns/dev');
   await end(ben);
@@ -81,7 +81,7 @@ test('an agent is carried on 7 days after its last look, and one that lasts is n
   await away(2, 6);
   await assert.rejects(as(cleo, 'A2'), refusedWith(2, /'\{ended: true\}', or 7 days after it last looked\./));
   for (const gone of [1, 2]) await away(gone, 8);
-  await assert.rejects(as(cleo, 'A1'), refusedWith(2, /once that one says threads run \/AgentUpdate me '\{ended: true\}'\.\n/));
+  await assert.rejects(as(cleo, 'A1'), refusedWith(2, /once that one says thread run \/AgentUpdate me '\{ended: true\}'\.\n/));
   await card(cleo, { lasting: true });
   await assert.rejects(as(cleo, 'A2'), refusedWith(2, /^You are A3, which lasts\. End it first/));
   await end(cleo);
@@ -99,7 +99,7 @@ test('whoever does a work or is waited for becomes no other agent, since that wo
   await ben.run(undefined, 'WorkCreate {title: "One", steps: ["a"]}');
   const thread = await ben.open('everybody', 'Of ben');
   await end(ben);
-  const refused = (one, says) => assert.rejects(as(one, 'A2'), refusedWith(2, new RegExp(`^You are ${says}\\. To take over a work of A2: threads run /WorkUpdate W1 '\\{to: "me"\\}'\\. To become A2 all the same, hand that on or end yourself first: threads run /AgentUpdate me '\\{ended: true\\}'$`)));
+  const refused = (one, says) => assert.rejects(as(one, 'A2'), refusedWith(2, new RegExp(`^You are ${says}\\. To take over a work of A2: thread run /WorkUpdate W1 '\\{to: "me"\\}'\\. To become A2 all the same, hand that on or end yourself first: thread run /AgentUpdate me '\\{ended: true\\}'$`)));
   await ada.run(undefined, 'WorkCreate {title: "Two", steps: ["a"]}');
   await refused(ada, 'A1, which does W3');
   const asked = await dan.post(thread, '@A1 One? @A3 Two?');
@@ -124,11 +124,11 @@ test('one says who one is oneself, all of it or nothing, and never in a text', a
 
   const id = await ada.open('A2');
   for (const [given, why] of [
-    ['me {ended: "false"}', /^ended is true, or left out\. It is written: threads run \/AgentUpdate me '\{name: "…", about: "…", parent: "<agent>", lasting: true, ended: true, as: "<agent>"\}'$/], ['me {lasting: false}', /^lasting is true, or left out/], ['me {ended: true, name: "x"}', /ended stands alone/], ['me {ended: true, as: "A2"}', /ended stands alone/],
+    ['me {ended: "false"}', /^ended is true, or left out\. It is written: thread run \/AgentUpdate me '\{name: "…", about: "…", parent: "<agent>", lasting: true, ended: true, as: "<agent>"\}'$/], ['me {lasting: false}', /^lasting is true, or left out/], ['me {ended: true, name: "x"}', /ended stands alone/], ['me {ended: true, as: "A2"}', /ended stands alone/],
     ['me {}', /^Say what is new about you/], ['me', /lacks its braces/], ['{name: "x"}', /^\/AgentUpdate lacks its me\./], ['A2 {ended: true}', /^\/AgentUpdate lacks its me\./], ['A1 {name: "x"}', /^\/AgentUpdate lacks its me\./], ['postgres {name: "x"}', /lacks its me/],
   ]) await assert.rejects(ada.run(undefined, `/AgentUpdate ${given}`), refusedWith(2, why), given);
   for (const at of ['A2', id]) await assert.rejects(ada.run(at, 'AgentUpdate {ended: true}'), refusedWith(2, /lacks its me/), at);
-  for (const text of ['/AgentUpdate me {ended: true}', 'Yes.\n/agentupdate me {as: "A3"}']) await assert.rejects(ada.write(id, text), refusedWith(2, /^\/AgentUpdate makes no post: threads run \/AgentUpdate me /i), text);
+  for (const text of ['/AgentUpdate me {ended: true}', 'Yes.\n/agentupdate me {as: "A3"}']) await assert.rejects(ada.write(id, text), refusedWith(2, /^\/AgentUpdate makes no post: thread run \/AgentUpdate me /i), text);
   assert.deepEqual((await ada.speak('GET', '/v1/agents')).agents.map(({ agent: one, name }) => [one, name]).sort(), [['A1', 'manager'], ['A2', 'postgres']]);
 });
 

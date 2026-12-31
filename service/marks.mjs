@@ -18,7 +18,7 @@ export class Marks {
     const [, at, mark = 'last_read', back = 0] = /^([^:]*)(?::(\w+)(?:-(\d{1,6}))?)?$/i.exec(reference) ?? [];
     if (at === undefined) throw invalid(`"${reference}" is no place with a mark. A mark is written T1:latest-10, T1:P2 or T1:work_note.`);
     const place = this.places.find(at, me);
-    if (place.kind === 'agent') throw conflict(`${place} is an agent, and has no posts: threads read ${place}`);
+    if (place.kind === 'agent') throw conflict(`${place} is an agent, and has no posts: thread read ${place}`);
     if (KNOWN.includes(mark)) return { place, mark, back: Number(back) };
     const post = isPost(mark) ? this.places.find(mark).id : this.#one(me, place, mark);
     if (!this.db.prepare(`${BELOW} SELECT 1 FROM below WHERE id = :post`).get({ id: place.id, post })) throw conflict(`P${post} isn't below ${place}.`);
@@ -36,7 +36,7 @@ export class Marks {
     if (!post) throw conflict(`Nothing stands in ${place} yet.`);
     const root = this.places.rootOf(place.id);
     this.db.prepare('INSERT INTO marks (agent, thread, name, post) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET post = excluded.post').run(me, root.id, name, post);
-    return `P${post} has your mark ${name}: threads read ${root}.posts:${name}`;
+    return `P${post} has your mark ${name}: thread read ${root}.posts:${name}`;
   }
 
   remove(me, place, name) {
@@ -48,7 +48,7 @@ export class Marks {
   // Sets up to where an agent has read in the line that a post stands in, also back.
   setRead(me, place) {
     const { id, kind } = place;
-    if (kind !== 'post') throw conflict(`last_read is set at a post. To be done with all that is new in ${place}, without reading it: threads run /clear ${place}`);
+    if (kind !== 'post') throw conflict(`last_read is set at a post. To be done with all that is new in ${place}, without reading it: thread run /clear ${place}`);
     const line = this.places.above(id);
     const passed = this.places.unread(me, line).filter((post) => post <= id);
     this.places.readTo(me, line, id);

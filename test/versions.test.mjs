@@ -15,8 +15,8 @@ async function prepare(t, version) {
   };
   await runs(version);
   const { home, by } = computer(t);
-  const { url: THREADS_URL, token: THREADS_TOKEN } = service.access;
-  return { service, runs, says: (command, name, ...words) => by(command, { THREADS_URL, THREADS_TOKEN, CLAUDE_CODE_HOST_SESSION_ID: `${home} ${name}` }, ...words) };
+  const { url: THREAD_URL, token: THREAD_TOKEN } = service.access;
+  return { service, runs, says: (command, name, ...words) => by(command, { THREAD_URL, THREAD_TOKEN, CLAUDE_CODE_HOST_SESSION_ID: `${home} ${name}` }, ...words) };
 }
 const ASKS = ['read', 'everybody.turns'];
 
@@ -49,12 +49,12 @@ test('where the first number is another one, nothing is done, and one is told wh
 
   const { url, token } = service.access;
   const ask = (headers) => fetch(`${url}/v1/turns`, { headers: { authorization: `Bearer ${token}`, ...headers } });
-  for (const headers of [{}, ...['1.9.9', '2', 'v2.0.0'].map((version) => ({ 'x-threads-version': version }))]) {
+  for (const headers of [{}, ...['1.9.9', '2', 'v2.0.0'].map((version) => ({ 'x-thread-version': version }))]) {
     const answer = await ask(headers);
     const { error } = await answer.json();
     assert.deepEqual([answer.status, error.code, error.version], [409, 'outdated', '2.0.0'], JSON.stringify(headers));
   }
-  assert.deepEqual([(await ask({ 'x-threads-version': '2.7.1' })).status, (await fetch(`${url}/v1/turns`)).headers.get('x-threads-version')], [200, null]);
+  assert.deepEqual([(await ask({ 'x-thread-version': '2.7.1' })).status, (await fetch(`${url}/v1/turns`)).headers.get('x-thread-version')], [200, null]);
   // What a service gives for its version may be anything, and an agent may run that line.
   await runs('2.0.0; rm -rf ~');
   assert.doesNotMatch((await says(first, 'ada', ...ASKS))[1], /npm install/);
@@ -81,7 +81,7 @@ test('the service asks npm for the newest version alone, and goes by nothing but
     await setImmediate();
     assert.equal(known(), newest);
   }
-  assert.deepEqual(asked[0], ['https://registry.npmjs.org/-/package/@uniac/threads/dist-tags', ['redirect', 'signal']]);
+  assert.deepEqual(asked[0], ['https://registry.npmjs.org/-/package/@uniac/thread/dist-tags', ['redirect', 'signal']]);
   const away = askForNewest(async () => { throw new Error('No way there'); });
   await setImmediate();
   assert.equal(away(), undefined);
@@ -93,6 +93,6 @@ test('the list of changes begins with this version, behind what has no number ye
   assert.deepEqual([listed[0], listed.every(isVersion), new Set(listed).size], [thisVersion, true, listed.length]);
   assert.deepEqual([newSince(thisVersion), newSince('999.0.0')], [[], []]);
   // What one deploys and installs by the guide is this version too.
-  assert.deepEqual(ourFile('deploy/start/uniac.yaml').match(/(?<=image: ).*$/gm).map((image) => image.trim()), Array(2).fill(`ghcr.io/uniac-ai/threads:${thisVersion}`));
+  assert.deepEqual(ourFile('deploy/start/uniac.yaml').match(/(?<=image: ).*$/gm).map((image) => image.trim()), Array(2).fill(`ghcr.io/uniac-ai/thread:${thisVersion}`));
   assert.ok(ourFile('README.md').includes(`npm install -g ${PACKAGE}@${parseInt(thisVersion)}\n`));
 });

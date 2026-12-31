@@ -49,7 +49,7 @@ export class Works {
     if (wholes.size > 1) throw conflict(`${[...replaces, ...(named ? [`in ${named}`] : [])].join(', ')} aren't in one work, so nothing can stand there.`);
     const [whole = here] = wholes;
     for (const id of old) this.mustBeTheirs(me, id);
-    if (!given.title && (!whole || !steps.length)) throw invalid('/WorkCreate lacks its title. Without one the steps go into another work: threads run /WorkCreate \'{in: "W8", steps: ["…"]}\'');
+    if (!given.title && (!whole || !steps.length)) throw invalid('/WorkCreate lacks its title. Without one the steps go into another work: thread run /WorkCreate \'{in: "W8", steps: ["…"]}\'');
     const rows = given.title ? [[this.#make(me, whole, { ...given, steps })]] : this.#chain(me, whole, steps);
     const [made, first, last] = [rows.flat(), rows[0], rows.at(-1)];
     if (old.length) this.blocks.replace(old, first, last);
@@ -160,7 +160,7 @@ export class Works {
   complete(me, id, said = null) {
     const name = this.places.nameOf(id);
     const left = this.blocks.left(id);
-    if (left.length) throw conflict(`${name} is blocked: ${left.map((one) => `${one.id} ${one.stands}`).join(', and ')}. Only what you name blocks it from then on: threads run /WorkUpdate ${name} '{blockedBy: "${left.slice(1).map((one) => one.id).join(', ') || 'nothing'}"}'`);
+    if (left.length) throw conflict(`${name} is blocked: ${left.map((one) => `${one.id} ${one.stands}`).join(', and ')}. Only what you name blocks it from then on: thread run /WorkUpdate ${name} '{blockedBy: "${left.slice(1).map((one) => one.id).join(', ') || 'nothing'}"}'`);
     this.take(me, id);
     this.#end(me, [id], said, null);
   }
@@ -373,7 +373,7 @@ export class Works {
 
   mustBeTheirs(me, id) {
     this.#mustGoOn(id);
-    if (!this.isTheirs(me, id)) throw conflict(`A${this.#row(id).agent} does ${this.places.nameOf(id)}. To do it yourself from here on: threads run /WorkUpdate ${this.places.nameOf(id)} '{to: "me"}'`);
+    if (!this.isTheirs(me, id)) throw conflict(`A${this.#row(id).agent} does ${this.places.nameOf(id)}. To do it yourself from here on: thread run /WorkUpdate ${this.places.nameOf(id)} '{to: "me"}'`);
   }
 
   #row = (id) => this.db.prepare('SELECT * FROM works WHERE id = ?').get(id);

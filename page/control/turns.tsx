@@ -11,7 +11,7 @@ export const TurnsElement = defineElement<{
   onTake: () => void;
   /** Where a turn is being taken. */
   form: ReactNode;
-}, "threads/Turns">("threads/Turns");
+}, "thread/Turns">("thread/Turns");
 
 export function TurnsScreen() {
   const [taking, setTaking] = useState(false);

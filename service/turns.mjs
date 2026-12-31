@@ -46,7 +46,7 @@ export class Turns {
   // Whoever has a turn stays: nobody else knows what is half done there.
   mustBeOver(me) {
     const turn = this.db.prepare('SELECT thing FROM turns WHERE agent = ? AND ends_at > ?').get(me, this.clock());
-    if (turn) throw conflict(`You have a turn on ${turn.thing}. End it first: threads turn ${turn.thing} --end`);
+    if (turn) throw conflict(`You have a turn on ${turn.thing}. End it first: thread turn ${turn.thing} --end`);
   }
 
   // The turns that run now.

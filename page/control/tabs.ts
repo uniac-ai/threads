@@ -32,7 +32,7 @@ export const OPEN = "open";
 /** How wide the left bar is at first, and may be. */
 export const [WIDTH, LEAST, MOST] = [208, 170, 420];
 
-const KEY = "threads:frame";
+const KEY = "thread:frame";
 const FIRST: Kept = { tabs: [], passing: null, front: null, list: "waits", isFolded: false, isShut: false, folded: [], side: "mine", width: WIDTH };
 const isTab = ({ id, at, title }: Opened) => [id, at, title].every((one) => typeof one === "string");
 /** How it was last, by what the browser holds of it, unless there is nothing or another release wrote it in a way of its own. */
