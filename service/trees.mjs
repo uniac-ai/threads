@@ -142,7 +142,7 @@ export function blocker({ work, place, day, at, name, post, asks, closed, waits,
   if (!asks) return says(!!row.ended_at, stood(row));
   if (closed) return says(true, 'called off');
   // At a question whoever has answered it, if only by choosing nothing, needn't answer the others.
-  const [all, answers] = [JSON.parse(waits), JSON.parse(chosen)];
+  const [all, answers] = [waits, chosen];
   const left = all.filter(({ agent, ended }) => !ended && (asks === name || !agent || !answers.some((one) => one.agent === agent)));
   if (left.length) return says(false, left.every(({ agent }) => agent) ? `waits for ${left.map(({ agent }) => `A${agent}`).join(', ')}` : 'is open');
   return says(true, all.map(({ agent, by }) => {

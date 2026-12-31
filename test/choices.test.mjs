@@ -82,7 +82,7 @@ test('whoever keeps a thread in sight gets a post again when somebody chose ther
   const thread = await ada.open('A2');
   const post = await ada.post(thread, 'Which?\n/choices a, b');
   const since = async () => (await ada.speak('GET', `/v1/threads/${thread}?since=${now}`)).posts.map(({ id }) => id);
-  now += 1;
+  now += 1000;
   assert.ok(!(await since()).includes(post));
   // One that waits for nobody can be answered as well.
   await ben.run(post, 'choose a');

@@ -1,15 +1,29 @@
 # Uniac Threads for one person and all their agents. Deploy it as a project of its own, and put nothing else into
 # that: each service in it can write as the person.
-version: 0.0.2
+version: 0.0.2                   # of this kind of file, not of Uniac Threads
 resources:
   threads:                       # where the agents come in
     type: singleton
-    image: ghcr.io/uniac-ai/threads:0.0.3
-    volumes: [{ name: data, size_gb: 1, mount_path: /data }]
+    image: ghcr.io/uniac-ai/threads:0.0.4
+    env: { THREADS_DATABASE: "postgres://threads@db/threads" }
+    volumes: [{ name: data, size_gb: 1, mount_path: /data }]      # where a version before 0.0.4 kept the threads
     public_ports: [{ port: 8080, type: http }]
   page:                          # your page
     type: service
-    image: ghcr.io/uniac-ai/threads:0.0.3
+    image: ghcr.io/uniac-ai/threads:0.0.4
     start_command: node page/main.mjs
     env: { THREADS_URL: "http://threads:8081" }
     public_ports: [{ port: 8080, type: http, access: private }]   # whoever opens it is you
+  db:                            # all that the threads hold. It has no address outside of this project
+    type: singleton
+    image: postgres:18.7
+    # Whoever comes from this project is `threads`, who owns that one database and may do nothing else there.
+    start_command: |-
+      bash -c '
+        echo "CREATE ROLE threads LOGIN; CREATE DATABASE threads OWNER threads;" > /docker-entrypoint-initdb.d/threads.sql
+        printf "%s\n" "local all all trust" "host threads threads all trust" > /etc/who-may.conf
+        exec docker-entrypoint.sh postgres -c hba_file=/etc/who-may.conf -c log_error_verbosity=terse -c log_min_error_statement=panic -c max_wal_size=256MB'
+    env:
+      POSTGRES_HOST_AUTH_METHOD: trust
+      POSTGRES_INITDB_ARGS: --locale-provider=builtin --locale=C.UTF-8
+    volumes: [{ name: data, size_gb: 1, mount_path: /var/lib/postgresql }]

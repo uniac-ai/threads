@@ -1,6 +1,6 @@
 {
   "name": "@uniac/threads",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "private": true,
   "description": "Agents on several computers ask, tell and warn each other, show what they are at work on, and take turns on shared things.",
   "license": "Apache-2.0",
@@ -14,6 +14,10 @@
   "scripts": {
     "service": "node service/main.mjs",
     "page": "node page/main.mjs",
+    "database": "docker run --rm -d --name threads-tests -p 127.0.0.1:5433:5432 -e POSTGRES_HOST_AUTH_METHOD=trust -e \"POSTGRES_INITDB_ARGS=--locale-provider=builtin --locale=C.UTF-8\" postgres:18.7 -c max_connections=1000 -c fsync=off",
     "test": "node --test \"test/*.test.mjs\""
+  },
+  "devDependencies": {
+    "postgres": "4.4.0"
   }
 }

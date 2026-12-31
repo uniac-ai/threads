@@ -1,21 +1,15 @@
 // How often a request asks the database: as often however much there is, and a write some times more for each
 // thing that it makes or changes. A database that stands elsewhere takes a way there and back for each time.
 import assert from 'node:assert/strict';
-import { StatementSync } from 'node:sqlite';
+import { subscribe } from 'node:diagnostics_channel';
 import { test } from 'node:test';
 import { session, startService } from './helpers.mjs';
 
-const MOST = 40;
+const MOST = 45;
 const EACH = 16;
 
 let ran = 0;
-for (const how of ['run', 'get', 'all']) {
-  const was = StatementSync.prototype[how];
-  StatementSync.prototype[how] = function counted(...given) {
-    ran += 1;
-    return was.apply(this, given);
-  };
-}
+subscribe('tracing:postgres:query:start', () => { ran += 1; });
 async function counted(work) {
   ran = 0;
   await work();

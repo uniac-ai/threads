@@ -4,7 +4,6 @@ import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { get } from 'node:http';
 import { test } from 'node:test';
-import { openDatabase } from '../service/database.mjs';
 import { thisVersion } from '../version.mjs';
 import { aToken, agent, refusedWith, session, startService } from './helpers.mjs';
 
@@ -37,6 +36,27 @@ test('every route does nothing for an agent with a token when that is missing or
   for (const [method, path] of routes) await ada.speak(method, path, method === 'GET' ? undefined : shown).catch(({ message }) => assert.doesNotMatch(message, /this command doesn't bring it/));
 });
 
+test('what comes without the token right when its agent gets one is not written in its name', async (t) => {
+  const service = await startService(t);
+  const [ada, ben] = [session(service, 'ada'), session(service, 'ben')];
+  const thread = await ada.open('everybody');
+  await number(ben);
+  // Who asks is written down before what it wants. The locks stand in line, so the token comes in between the two.
+  const lock = () => service.change((sql) => sql.unsafe('BEGIN; LOCK TABLE moment IN SHARE MODE; COMMIT'));
+  const line = [];
+  await service.change((sql) => sql.begin(async (one) => {
+    await one`LOCK TABLE moment IN SHARE MODE`;
+    for (const next of [() => ben.post(thread, 'Is this mine?').then(() => 'written', (error) => error.message), lock, () => number(session(service, 'ben', aToken())), lock]) {
+      line.push(next());
+      while ((await one`SELECT 1 FROM pg_locks WHERE relation = 'moment'::regclass AND NOT granted`).length < line.length);
+    }
+  }));
+  const [post, , agent] = await Promise.all(line);
+  assert.match(post, /^Nothing was done\. A2 has a token, and this command doesn't bring it\./);
+  assert.equal(agent, 'A2');
+  assert.equal(await service.holds('Is this mine?'), false);
+});
+
 test('an agent has a token from its first request on, or from when its own session brings one', async (t) => {
   const service = await startService(t);
   const [first, later] = [aToken(), aToken()];
@@ -57,13 +77,8 @@ test('an agent has a token from its first request on, or from when its own sessi
   assert.deepEqual((await other.show(`${thread}:first`)).posts.map(({ id, by_token: byToken }) => [id, byToken]).slice(-2), [[before, undefined], [after, true]]);
   assert.deepEqual((await ada.speak('GET', '/v1/agents')).agents.map(({ token_at: at }) => at > 0), [true, true]);
 
-  await service.stop();
-  const db = openDatabase(service.file);
-  assert.deepEqual(db.prepare('SELECT count(*) AS keys FROM sessions WHERE key NOT GLOB ?').get('[0-9a-f]'.repeat(64)).keys, 0);
-  db.close();
-  const file = readFileSync(service.file, 'latin1');
-  for (const token of [first, later]) assert.ok(!file.includes(token));
-  await service.start();
+  assert.deepEqual([...await service.change((sql) => sql`SELECT key FROM sessions WHERE key !~ '^[0-9a-f]{64}$'`)], []);
+  for (const token of [first, later]) assert.equal(await service.holds(token), false);
   assert.equal(await number(other), 'A2');
 });
 

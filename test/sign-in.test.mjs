@@ -7,8 +7,9 @@ import { createServer } from 'node:http';
 import { hostname } from 'node:os';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
+import { request } from '../command/threads.mjs';
 import { thisVersion } from '../version.mjs';
-import { computer, refusedWith, seconds, session, startService } from './helpers.mjs';
+import { computer, isAbout, refusedWith, seconds, session, startService } from './helpers.mjs';
 
 test('without a computer\'s token every address answers alike, and only health is open', async (t) => {
   const { access: { url, token } } = await startService(t);
@@ -48,7 +49,7 @@ test('a code lets one computer in, once and for ten minutes, and only the page g
   assert.deepEqual([none, first.name], [null, 'The first']);
   const refused = /^This code connects no computer\. Each works once, and for ten minutes/;
   const { code, ends_at: ends } = await page.speak('POST', '/v1/codes');
-  assert.deepEqual([/^[0-9a-f]{32}$/.test(code), ends - now], [true, 600_000]);
+  assert.deepEqual([/^[0-9a-f]{32}$/.test(code), isAbout(ends, now + 600_000)], [true, true]);
   const [exit, said] = await ada.run('connect', url, code);
   assert.deepEqual([exit, said.split('\n')[0]], [0, `This computer is connected: its agents speak to ${url}.`]);
   assert.deepEqual(ada.access().url, url);
@@ -57,7 +58,7 @@ test('a code lets one computer in, once and for ten minutes, and only the page g
     assert.deepEqual([exit, refused.test(said)], [2, true]);
   }
   const late = await page.speak('POST', '/v1/codes');
-  now += 600_000;
+  now += 600_010;
   assert.match((await ben.run('connect', url, late.code))[1], refused);
   // None outlasts a restart, while a computer's token does.
   const lost = await page.speak('POST', '/v1/codes');
@@ -67,17 +68,15 @@ test('a code lets one computer in, once and for ten minutes, and only the page g
   assert.deepEqual(await ada.run('read', 'everybody.turns'), works);
 
   // The page has the computer's number, name and version, and the address for the next one, and nobody else has.
-  const { address, version, newest, computers: [one, ...more] } = await page.speak('GET', '/v1/computers');
-  assert.deepEqual([address, version, newest, more.length, one], [url, thisVersion, null, 1, { id: 2, name: hostname(), version: thisVersion, connected_at: now - 600_000, looked_at: now, seen: false }]);
+  const { address, version, newest, computers: [{ connected_at: since, looked_at: last, ...one }, ...more] } = await page.speak('GET', '/v1/computers');
+  assert.deepEqual([address, version, newest, more.length, one, isAbout(since, now - 600_010), isAbout(last, now)], [url, thisVersion, null, 1, { id: 2, name: hostname(), version: thisVersion, seen: false }, true, true]);
   await page.speak('POST', '/v1/computers/seen', { last: 2 });
   assert.equal((await page.speak('GET', '/v1/computers')).computers[0].seen, true);
   const other = session({ access: ada.access() }, 'other');
   for (const [method, path] of [['GET', '/v1/computers'], ['POST', '/v1/codes'], ['POST', '/v1/computers/seen'], ['DELETE', '/v1/computers/1']]) await assert.rejects(other.speak(method, path), refusedWith(2, /^Only the page/), path);
 
-  // Nothing that has the form of a secret lies on the disk of the service, or in its log.
-  await service.stop();
-  const file = readFileSync(service.file, 'latin1') + JSON.stringify(service.log);
-  for (const secret of [code, late.code, ada.access().token]) assert.ok(!file.includes(secret));
+  // Nothing that has the form of a secret lies in its database, or in its log.
+  for (const secret of [code, late.code, ada.access().token]) assert.deepEqual([await service.holds(secret), JSON.stringify(service.log).includes(secret)], [false, false]);
 });
 
 test('a computer that is taken out is out at once, with what still waits there, and no other one is', { timeout: 60_000 }, async (t) => {
@@ -110,6 +109,12 @@ test('a computer that is taken out is out at once, with what still waits there, 
   assert.deepEqual([existsSync(ada.kept), (await page.speak('GET', '/v1/computers')).computers.map(({ id }) => id)], [false, [3, 1]]);
   assert.deepEqual(await ada.run('disconnect'), [0, "This computer isn't connected, and its agent programs have the skill no more."]);
   assert.deepEqual([(await ada.run('connect', other, code))[0], ada.access().url], [0, other]);
+  // Each one that takes itself out is told so, also when all hear of it before the answer is on its way.
+  await Promise.all(Array.from({ length: 20 }, async () => {
+    const { code: another } = await page.speak('POST', '/v1/codes');
+    const { token } = await request('POST', '/v1/computers', { access: { url }, session: null, body: { code: another, name: 'For a moment' } });
+    await request('DELETE', '/v1/computers/this', { access: { url, token }, session: null });
+  }));
   await page.write(await page.open('A1,A2'), '@A1 @A2 Are you there?');
   assert.equal((await wait)[0], 0);
   await service.stop();

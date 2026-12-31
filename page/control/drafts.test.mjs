@@ -2,9 +2,7 @@
 // Each `open` is the page loaded anew, with what its browser kept.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Agents } from '../../service/agents.mjs';
-import { openDatabase } from '../../service/database.mjs';
-import { Drafts } from '../../service/drafts.mjs';
+import { shown, written } from '../../service/drafts.mjs';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOTHING = { acts: [], text: '' };
@@ -116,11 +114,13 @@ function devices(t) {
   let here = { ahead: 0 };
   t.mock.timers.enable({ apis: ['setTimeout'] });
   t.mock.method(Date, 'now', () => now + here.ahead);
-  const db = openDatabase(':memory:');
-  t.after(() => db.close());
-  const { me } = new Agents(db, () => now).seen({ own: 'a key', title: 'Ada' });
-  const drafts = new Drafts(db, () => now);
-  const service = { away: false, isUnheard: false, saves: 0, held: () => JSON.stringify(db.prepare('SELECT * FROM drafts').all()) };
+  const drafts = new Map();
+  const keep = (place, draft) => {
+    const { answer, now: row } = written(drafts.get(place), draft, now);
+    if (row) drafts.set(place, { place, ...row });
+    return answer;
+  };
+  const service = { away: false, isUnheard: false, saves: 0, held: () => JSON.stringify([...drafts.values()]) };
   const answers = (work) => async (...asked) => {
     if (service.away) throw new Error('away');
     const answer = structuredClone(work(...structuredClone(asked)));
@@ -128,7 +128,7 @@ function devices(t) {
     if (service.isUnheard) throw new Error('its answer was lost');
     return answer;
   };
-  const access = { list: answers(() => drafts.list(me)), save: answers((place, draft) => (service.saves += 1, drafts.keep(me, place, draft))) };
+  const access = { list: answers(() => [...drafts.values()].map(shown)), save: answers((place, draft) => (service.saves += 1, keep(place, draft))) };
   const passes = async (ms) => {
     now += ms;
     t.mock.timers.tick(ms);

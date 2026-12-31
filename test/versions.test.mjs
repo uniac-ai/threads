@@ -94,7 +94,7 @@ test('the list of changes begins with this version, behind what has no number ye
   assert.deepEqual([listed[0], listed.every(isVersion), new Set(listed).size], [thisVersion, true, listed.length]);
   assert.deepEqual([newSince(thisVersion), newSince('999.0.0')], [[], []]);
   // What one deploys and installs by the guide is this version too, and what the page shows is the service's.
-  assert.deepEqual(ourFile('site/files/uniac.yaml').match(/(?<=image: ).*$/gm).map((image) => image.trim()), Array(2).fill(`ghcr.io/uniac-ai/threads:${thisVersion}`));
+  assert.deepEqual(ourFile('site/files/uniac.yaml').match(/(?<=image: )ghcr\S+/gm), Array(2).fill(`ghcr.io/uniac-ai/threads:${thisVersion}`));
   assert.ok(ourFile('site/files/agents.md').includes(`\n${installLine(thisVersion)}\n`));
   assert.ok(ourFile('page/control/computers.tsx').includes(`${installLine('${version}')}\\nthreads connect`));
 });

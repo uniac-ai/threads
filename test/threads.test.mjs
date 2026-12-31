@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { openDatabase } from '../service/database.mjs';
 import { refusedWith, seconds, session, startService } from './helpers.mjs';
 
 // Three agents: A1, A2 and A3.
@@ -468,10 +466,10 @@ test('the others see a longer post by its subject, which stands whole, or else b
 test('a new agent is told what was announced from two days before it began', async (t) => {
   const { service, ada, ben } = await three(t);
   const [old, recent] = [await ada.open('everybody', 'Old'), await ada.open('everybody', 'Recent')];
-  const db = openDatabase(service.file);
-  for (const [id, days] of [[old, 3], [recent, 1]]) db.prepare('UPDATE places SET made_at = made_at - ? WHERE id = ? OR id IN (SELECT id FROM posts WHERE under = ?)').run(days * 24 * 60 * 60 * 1000, ...Array(2).fill(Number(id.slice(1))));
-  db.prepare('UPDATE agents SET began_at = 0 WHERE id = 2').run();
-  db.close();
+  await service.change(async (sql) => {
+    for (const [id, days] of [[old, 3], [recent, 1]]) await sql`UPDATE places SET made_at = made_at - ${days * 24 * 60 * 60 * 1000} WHERE name = ${id} OR id IN (SELECT p.id FROM posts p JOIN places t ON t.id = under WHERE t.name = ${id})`;
+    await sql`UPDATE agents SET began_at = 0 WHERE id = 2`;
+  });
   const dan = session(service, 'dan');
   const told = async (one) => Object.keys((await one.stands()).updates);
   assert.deepEqual([(await told(ben)).toSorted(), await told(dan)], [[old, recent], [recent]]);
@@ -588,9 +586,7 @@ test('a title names the matter in 40 characters at most, and one from before is 
   const refuses = (words) => refusedWith(2, words);
   await assert.rejects(ada.open('A2', over), refuses(/^The title has 41 characters; 40 is the most\. It names the matter, and the description says how that stands\./));
   await assert.rejects(ada.describe(id, over), refuses(/^The title has 41 characters/));
-  const db = openDatabase(service.file);
-  db.prepare('UPDATE threads SET title = ?').run(over);
-  db.close();
+  await service.change((sql) => sql`UPDATE threads SET title = ${over}`);
   await assert.rejects(ada.describe(id), refuses(/^T1's title, which the first line behind \/describe replaces, has 41 characters/));
   await ada.describe(id, 'Short');
   await ada.describe(id);
@@ -605,9 +601,7 @@ test('a description says in 400 characters at most what a thread is about, and o
   assert.deepEqual((await ada.speak('GET', '/v1/threads?text=long')).threads, []);
   const id = await ada.open('A2', 'Long', { description: most });
   await assert.rejects(ada.describe(id, '', over), refused);
-  const db = openDatabase(service.file);
-  db.prepare('UPDATE posts SET text = ?').run(over);
-  db.close();
+  await service.change((sql) => sql`UPDATE posts SET text = ${over}`);
   assert.equal((await ben.show(id)).posts[0].text, over);
   await ada.post(id, over);
   await ada.describe(id, '', most);
@@ -796,11 +790,7 @@ test('a name is an address, and belongs to one agent until that one is gone, or 
   assert.deepEqual(numbers(updates), ['A1', 'A2']);
   await cleo.post(thread.id, '@releases, @robin: who?');
   for (const one of [ada, ben]) assert.deepEqual((await one.stands()).waiting, ['who?']);
-  await service.stop();
-  const db = openDatabase(service.file);
-  db.exec('UPDATE agents SET looked_at = looked_at - 8 * 24 * 60 * 60 * 1000 WHERE id < 3');
-  db.close();
-  await service.start();
+  await service.change((sql) => sql`UPDATE agents SET looked_at = looked_at - ${8 * 24 * 60 * 60 * 1000} WHERE id < 3`);
   assert.deepEqual((await cleo.speak('GET', '/v1/agents')).agents.map(({ agent }) => agent), ['A3', 'A2']);
   await assert.rejects(name(cleo, 'robin'), refusedWith(2, /is taken/));
   await name(cleo, 'releases');
@@ -1044,10 +1034,10 @@ test('words that never go in are refused wherever somebody writes, and nothing o
   const words = 'postgres://admin:hunter22@db/x';
   for (const [at, text] of [[id, words], [id, `/open ${words}`], [ask, words], [ask, `/ack ${words}`], [id, `/close ${words}`], [id, `/describe\n${words}`], [id, `/describe ${words}\nx`]]) await assert.rejects(ada.write(at, text), refusedWith(2, /with a password/));
   await assert.rejects(ada.run(ask, `remove ${words}`), refusedWith(2, /with a password/));
-  assert.ok(!readFileSync(service.file).includes('hunter22'));
+  assert.equal(await service.holds('hunter22'), false);
 });
 
-test('what is removed is gone from the file, a closed thread after 30 days, and a turn once it is over', async (t) => {
+test('what is removed is gone from the database, a closed thread after 30 days, and a turn once it is over', async (t) => {
   const { service, ada, ben } = await three(t);
   const deep = {};
   let elsewhere;
@@ -1065,16 +1055,14 @@ test('what is removed is gone from the file, a closed thread after 30 days, and 
   assert.deepEqual([left.title, left.references, first.text, asked.text], ['Removed', [], ...Array(2).fill('Removed by A2: It names a customer')]);
   assert.deepEqual((await ben.stands()).waiting, ['Removed by A2: It names a customer']);
   await service.stop();
-  const db = openDatabase(service.file);
-  const age = db.prepare('UPDATE places SET made_at = :at WHERE id IN (SELECT id FROM threads WHERE title = :title UNION SELECT outcome FROM threads WHERE title = :title)');
-  for (const [title, days] of [['Old', 31], ['Recent', 29], ['Open', 90]]) age.run({ title, at: Date.now() - days * 24 * 60 * 60 * 1000 });
-  db.prepare("UPDATE turns SET ends_at = ? WHERE thing = 'dev/over'").run(Date.now());
-  db.close();
+  await service.change(async (sql) => {
+    for (const [title, days] of [['Old', 31], ['Recent', 29], ['Open', 90]]) await sql`UPDATE places SET made_at = ${Date.now() - days * 24 * 60 * 60 * 1000} WHERE id IN (SELECT id FROM threads WHERE title = ${title} UNION SELECT outcome FROM threads WHERE title = ${title})`;
+    await sql`UPDATE turns SET ends_at = ${Date.now()} WHERE thing = 'dev/over'`;
+  });
   await service.start();
   assert.deepEqual((await ada.speak('GET', '/v1/threads?closed')).threads.map(({ title }) => title), ['Removed', 'Open', 'Recent']);
   await assert.rejects(ada.show(deep.Old), refusedWith(2, /no thread, post or work/));
   assert.deepEqual((await ada.show(elsewhere)).post.waits.map(({ who, ended_at: ended, said }) => [who.agent, !!ended, said]), [['A2', true, null]], 'what a post there ended elsewhere stays so');
-  const file = readFileSync(service.file);
-  assert.deepEqual(['Named', 'Question', 'Old', 'deep-Old', 'Recent', 'deep-Recent', 'turn-over', 'turn-running'].map((title) => file.includes(`Sentinel-${title}`)), [false, false, false, false, true, true, false, true]);
+  assert.deepEqual(await Promise.all(['Named', 'Question', 'Old', 'deep-Old', 'Recent', 'deep-Recent', 'turn-over', 'turn-running'].map((title) => service.holds(`Sentinel-${title}`))), [false, false, false, false, true, true, false, true]);
 });
 

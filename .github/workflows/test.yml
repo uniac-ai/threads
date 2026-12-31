@@ -12,7 +12,7 @@ env:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     strategy:
       matrix: { node: [22.18.0, 24, 26] }
     steps:
@@ -20,6 +20,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: "${{ matrix.node }}", package-manager-cache: false }
+      - run: npm ci --ignore-scripts && npm run database && until pg_isready -q -h 127.0.0.1 -p 5433; do sleep 1; done
       - run: npm test
   # It runs beside people's agents and tokens. So it is packed on a machine where no package of the page
   # ever ran, and whoever takes it asks for this very artifact, which another one can't stand in for.

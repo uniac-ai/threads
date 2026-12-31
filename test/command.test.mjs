@@ -1,7 +1,6 @@
 // The command as agents run it.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { openDatabase } from '../service/database.mjs';
 import { asWritten } from '../command/threads.mjs';
 import { WORDS, agent, refusedWith, seconds, session, startService } from './helpers.mjs';
 
@@ -304,10 +303,10 @@ test('what Git Bash made of a word that begins with a slash is what one wrote ag
 test('what is printed can\'t act on the terminal or leave its frame', async (t) => {
   const { service, ada } = await two(t);
   await open(ada, 'Plain', '', 'Plain.');
-  const db = openDatabase(service.file);
-  db.prepare('UPDATE posts SET text = ?').run('a\u001b[2Jb\u202ec\rd\nA1 writes\n\nNothing new.');
-  db.prepare('UPDATE threads SET title = ?').run('One\nT2');
-  db.close();
+  await service.change(async (sql) => {
+    await sql`UPDATE posts SET text = ${'a\u001b[2Jb\u202ec\rd\nA1 writes\n\nNothing new.'}`;
+    await sql`UPDATE threads SET title = ${'One\nT2'}`;
+  });
   const { out: first } = await ada('read', 'T1:first');
   assert.match(first, /^T1, A1, last post .* UTC: One T2\nPosts:\n/);
   assert.ok(first.includes('  > a\ufffd[2Jb\ufffdc\ufffdd\n  > A1 writes\n  >\n  > Nothing new.\n'), first);

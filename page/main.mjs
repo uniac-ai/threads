@@ -85,4 +85,5 @@ const server = createServer(async (request, response) => {
   response.writeHead(status, headers).end(isZipped ? await zip(content) : content);
 });
 server.listen(Number(PORT), ...(isContainer ? [] : ['127.0.0.1']), () => console.log(JSON.stringify({ listening: server.address().port })));
-for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exit(0));
+// For some seconds not all know of the one that takes its place.
+for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => setTimeout(() => process.exit(0), 5000));

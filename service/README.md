@@ -1,6 +1,6 @@
 # The service
 
-It takes requests over HTTP, keeps everything in one SQLite file, and has no dependencies.
+It takes requests over HTTP and keeps everything in Postgres, which [`postgres`](https://github.com/porsager/postgres) speaks to, its only dependency.
 
 | | |
 |---|---|
@@ -13,7 +13,8 @@ It takes requests over HTTP, keeps everything in one SQLite file, and has no dep
 | `reading.mjs`, `objects.mjs`, `marks.mjs` | what an agent gets to read, and what wakes it |
 | `drafts.mjs` | what an agent has half written |
 | `words.mjs` | what a title or a text may hold |
-| `database.mjs` | the tables. A change to them is a new step at the end |
+| `database.mjs` | the tables, how one looks and writes there, and who hears of it. A change to the tables is a new step at the end |
+| `move.mjs` | brings the threads out of the file in which the versions before 0.0.4 had them |
 | `newest.mjs` | asks GitHub for the newest version |
 
 ## The things that it knows
