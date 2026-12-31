@@ -10,11 +10,11 @@ const at = (place) => fitting(actions, place);
 
 test('the lines and what is shown of them are the same', () => {
   for (const [place, lines, draft] of [
-    ['post', '/open\nMay it go?\n\n- one', { acts: [{ action: 'open', fields: {} }], text: 'May it go?\n\n- one' }],
+    ['post', '/fyi\nMay it go?\n\n- one', { acts: [{ action: 'fyi', fields: {} }], text: 'May it go?\n\n- one' }],
     ['post', '/ack\nyes', { acts: [{ action: 'ack', fields: {} }], text: 'yes' }],
     ['thread', '/close --all\nSettled\n\n- one', { acts: [{ action: 'close', fields: { '--all': 'yes' } }], text: 'Settled\n\n- one' }],
     ['thread', '/describe A title\nTwo\nlines', { acts: [{ action: 'describe', fields: { title: 'A title' } }], text: 'Two\nlines' }],
-    ['thread', '/open\n/choices --several Tonight,Tomorrow at 9:00\nWhen?', { acts: [{ action: 'open', fields: {} }, { action: 'choices', fields: { '--several': 'yes', choices: 'Tonight, Tomorrow at 9:00' } }], text: 'When?' }],
+    ['thread', '/fyi\n/choices --several Tonight,Tomorrow at 9:00\nWhen?', { acts: [{ action: 'fyi', fields: {} }, { action: 'choices', fields: { '--several': 'yes', choices: 'Tonight, Tomorrow at 9:00' } }], text: 'When?' }],
     ['post', '/choices When does it go out? Tonight,Not yet\nTell me.', { acts: [{ action: 'choices', fields: { question: 'When does it go out?', choices: 'Tonight, Not yet' } }], text: 'Tell me.' }],
     ['post', '/choose C5 Net,Tax\nBoth.', { acts: [{ action: 'choose', fields: { question: 'C5', choice: 'Net, Tax' } }], text: 'Both.' }],
     ['work', '/close\nIt is there.', { acts: [{ action: 'close', fields: {} }], text: 'It is there.' }],
@@ -63,13 +63,13 @@ test('what does nothing at a place is told apart', () => {
 
 test('an action is offered where it can be written, and all is sent once it is whole', () => {
   const names = (place) => at(place).map(({ name }) => name);
-  assert.deepEqual(['thread', 'post', 'work', 'nothing', 'agent'].map((place) => ['close', 'describe', 'ack', 'join', 'open', 'remove'].filter((name) => names(place).includes(name))), [['close', 'describe', 'ack', 'join', 'open', 'remove'], ['close', 'ack', 'join', 'open', 'remove'], ['close', 'ack', 'join', 'open', 'remove'], ['open'], ['remove']]);
+  assert.deepEqual(['thread', 'post', 'work', 'nothing', 'agent'].map((place) => ['close', 'describe', 'ack', 'join', 'open', 'remove'].filter((name) => names(place).includes(name))), [['close', 'describe', 'ack', 'join', 'remove'], ['close', 'ack', 'join', 'remove'], ['close', 'ack', 'join', 'remove'], ['open'], ['remove']]);
   for (const place of ['thread', 'post', 'work', 'nothing', 'agent']) assert.equal(new Set(names(place)).size, names(place).length, place);
   const whole = (place, text, ...acts) => isWhole(actions, place, { acts: acts.map(([action, fields = {}]) => ({ action, fields })), text });
   for (const [is, ...draft] of [
-    [false, 'post', ' '], [false, 'post', '', ['open']], [false, 'post', '', ['mark']], [false, 'post', '', ['ack'], ['open']], [false, 'post', 'Yes.', ['of_another_release']], [false, 'thread', '', ['close']], [false, 'nothing', 'x', ['open']],
+    [false, 'post', ' '], [false, 'post', '', ['fyi']], [false, 'post', '', ['mark']], [false, 'post', '', ['ack'], ['fyi']], [false, 'post', 'Yes.', ['of_another_release']], [false, 'thread', '', ['close']], [false, 'nothing', 'x', ['open']],
     [false, 'post', 'Which?', ['choices', { choices: 'One, ' }]], [false, 'post', '', ['choices', { choices: 'One, Two' }]], [true, 'post', 'Which?', ['choices', { choices: 'One, Two' }]],
-    [true, 'post', 'Yes.'], [true, 'post', 'Yes.', ['open']], [true, 'post', '', ['ack']], [true, 'post', '', ['close']], [true, 'post', 'Yes.', ['ack'], ['choices', { choices: 'One, Two' }]], [true, 'post', '', ['mark', { name: 'x' }]], [true, 'thread', 'O', ['close']], [true, 'nothing', 'x', ['open', { title: 'T' }]],
+    [true, 'post', 'Yes.'], [true, 'post', 'Yes.', ['fyi']], [true, 'post', '', ['ack']], [true, 'post', '', ['close']], [true, 'post', 'Yes.', ['ack'], ['choices', { choices: 'One, Two' }]], [true, 'post', '', ['mark', { name: 'x' }]], [true, 'thread', 'O', ['close']], [true, 'nothing', 'x', ['open', { title: 'T' }]],
   ]) assert.equal(whole(...draft), is, JSON.stringify(draft));
 });
 

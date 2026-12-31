@@ -87,6 +87,9 @@ a.row:hover, a.row:focus-visible { background: var(--paper-2); }
 /* The line under a head. It is hidden behind that until something goes up below it. */
 .said__own::before { content: ""; position: sticky; top: calc(((var(--level) - 1) * var(--bars) + 1) * var(--head) - var(--above)); z-index: calc(10 - var(--level)); display: block; flex: none; margin: 2px calc(-1 * var(--beside)) calc(-8px - var(--line-mid-w)); border-top: var(--line-mid-w) solid var(--ink); }
 
+/* A post on its way, as high as its words will be: how it begins, and a bar for each line after that. */
+.coming { height: calc(var(--lines) * 1lh); color: var(--text-muted); background: repeating-linear-gradient(transparent 0 .3lh, var(--paper) .3lh .75lh, transparent .75lh 1lh) 0 1lh / 100% calc(100% - 1lh) no-repeat; }
+.coming > .one-line { display: block; }
 .said__who { flex: 0 1 auto; padding: 0; font: inherit; text-align: left; color: inherit; background: none; border: 0; cursor: pointer; }
 .said__head { cursor: pointer; }
 .said__who:hover > b, .said__who:focus-visible > b { text-decoration: underline; }
@@ -452,22 +455,24 @@ button.items__name { padding-left: 4px; cursor: pointer; }
 .digest__long { top: 0; }
 .digest__bar .digest__whole { top: 0; bottom: 0; left: calc(50% - 1px); width: 2px; background: var(--ink); }
 /* Each piece is drawn around its middle, so that a small one keeps its size. */
-.digest__piece { display: flex; align-items: center; justify-content: center; }
-.digest__piece::before { content: ""; flex: none; box-sizing: border-box; height: 100%; }
-.digest__piece--new::before { width: 6px; background: var(--blue); }
-.digest__piece--others::before { width: 9px; min-height: 9px; background: var(--surface); border: 1.5px solid var(--ink); }
-.digest__piece--yours::before { width: 12px; min-height: 9px; background: var(--yellow); border: 1.5px solid var(--ink); }
-.digest__piece--both::after { content: ""; position: absolute; width: 3px; height: calc(100% - 7px); min-height: 3px; background: var(--blue); }
-.digest__piece--step::before { width: 8px; height: 8px; background: var(--ink); border: 1.5px solid var(--ink); border-radius: 50%; }
-.digest__piece--now::before { width: 11px; height: 11px; background: var(--yellow); }
-.digest__piece--to-do::before { background: var(--surface); }
+/* What isn't ordinary there, on the bar and before each line of its page alike: a piece of the line, wider than it. Steps are the bar beside a work's title, upright. */
+.digest__mark { display: flex; align-items: center; justify-content: center; }
+.digest__mark::before { content: ""; flex: none; box-sizing: border-box; height: 100%; }
+.digest__mark--new::before { width: 6px; background: var(--blue); }
+.digest__mark--others::before { width: 9px; min-height: 9px; background: var(--surface); border: 1.5px solid var(--ink); }
+.digest__mark--yours::before { width: 12px; min-height: 9px; background: var(--yellow); border: 1.5px solid var(--ink); }
+.digest__mark--both::after { content: ""; position: absolute; width: 3px; height: calc(100% - 7px); min-height: 3px; background: var(--blue); }
+.digest__mark--step { align-items: flex-end; }
+.digest__mark--step::before { width: 7px; height: calc(100% + 1.5px); background: var(--surface); border: 1.5px solid var(--ink); }
+.digest__mark--done::before { height: 100%; background: var(--ink); }
+.digest__mark--now::before { background: var(--yellow); }
+.digest__mark--off::before { width: 2px; }
 /* What waits or is new beyond an end of the bar: half a piece there, which leads to it. */
 .digest__bar > .digest__end { z-index: 1; display: flex; justify-content: center; height: 14px; cursor: pointer; background: linear-gradient(var(--paper) 60%, transparent); }
 .digest__bar > .digest__end[hidden] { display: none; }
 .digest__end:last-child { bottom: 0; align-items: flex-end; background: linear-gradient(transparent, var(--paper) 40%); }
-.digest__end::before { content: ""; box-sizing: border-box; width: 12px; height: 7px; pointer-events: none; }
-.digest__end.digest__piece--new::before { width: 12px; height: 5px; min-height: 0; }
-.digest__end.digest__piece--yours::before { min-height: 0; }
+.digest__end::before { width: 12px; height: 7px; min-height: 0; pointer-events: none; }
+.digest__end.digest__mark--new::before { height: 5px; }
 /* Where one is, on the bar and in the digest, and the part that the digest shows. */
 .digest__sight { position: absolute; left: 0; right: 0; min-height: 8px; background: color-mix(in srgb, var(--blue) 18%, transparent); pointer-events: none; }
 .digest__bar .digest__window { left: 0.5px; right: 1px; min-height: 14px; border: 1.5px solid var(--ink); }
@@ -475,21 +480,17 @@ button.items__name { padding-left: 4px; cursor: pointer; }
 .digest__page { position: absolute; top: -6px; right: 100%; bottom: -6px; width: 370px; overflow-y: auto; overscroll-behavior: contain; background: var(--surface); border: solid var(--ink); border-width: 0 var(--border-w); }
 .digest__lines { position: relative; margin: 0; padding: 0; list-style: none; }
 .digest__lines > .digest__sight { background: color-mix(in srgb, var(--blue) 8%, transparent); }
-/* A line of the digest is plain, with a sign before it where one may look for something. */
+/* A line of the digest is plain, and beside all of them the bar goes on. */
 .digest__row, .digest__part { height: var(--row); }
 .digest__part { display: flex; align-items: center; padding: 0 12px; font: 700 var(--read-note)/1 var(--font-ui); background: var(--paper); }
-.digest__sign { display: flex; flex: none; align-items: center; justify-content: center; width: 12px; }
-.digest__sign > .step__sign { align-self: center; margin: 0; }
-.digest__sign .step__sign > [aria-label=now] { background: var(--yellow); }
-.digest__sign--new::before { content: ""; width: 8px; height: 8px; background: var(--blue); }
-.digest__sign--others::before, .digest__sign--yours::before { content: ""; box-sizing: border-box; width: 9px; height: 9px; background: var(--surface); border: 1.5px solid var(--ink); }
-.digest__sign--yours::before { width: 12px; height: 12px; background: var(--yellow); }
-.digest__sign--both::after { content: ""; position: absolute; width: 4px; height: 4px; background: var(--blue); }
-.digest__row > button { display: flex; align-items: center; gap: var(--space-2); width: 100%; height: 100%; padding: 0 12px 0 calc(8px + var(--depth) * 13px); font: 400 var(--read-note)/1.2 var(--font-ui); text-align: left; color: var(--ink); background: none; border: 0; cursor: pointer; }
+.digest__row > button { display: flex; align-items: center; gap: var(--space-2); width: 100%; height: 100%; padding: 0 12px 0 8px; font: 400 var(--read-note)/1.2 var(--font-ui); text-align: left; color: var(--ink); background: none; border: 0; cursor: pointer; }
+.digest__row .digest__mark { position: relative; flex: none; align-self: stretch; width: 12px; background: linear-gradient(var(--ink) 0 0) center / 2px 100% no-repeat; }
+.digest__row .grows { margin-left: calc(var(--depth) * 13px); }
 .digest__row > button:hover { background: var(--paper-2); }
 .digest__row--top > button { font-weight: 600; }
 .digest__row--yours > button { background: color-mix(in srgb, var(--yellow) 40%, transparent); }
 .digest__row--over > button { color: var(--text-muted); }
+.digest__row:has(.digest__mark--off) .grows { text-decoration: line-through; }
 @media (max-width: 767px) {
   .digest__page { width: calc(100vw - 48px); }
   .digest { --row: 27px; }

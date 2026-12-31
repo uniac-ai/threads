@@ -9,7 +9,7 @@ const isBy = (me: Me) => ({ agent }: Agent) => agent === me?.agent;
 const own = ({ options }: Question, me: Me) => options.filter(({ by }) => by.some(isBy(me))).map(({ words }) => words);
 
 /** Whether a post still asks the person, or anybody who looks, to choose. */
-export const asksOf = ({ questions = [], settled, waits = [], yours }: Post, me: Me) =>
+export const asksOf = ({ questions = [], settled, waits = [], yours }: Pick<Post, "questions" | "settled" | "waits" | "yours">, me: Me) =>
   !settled && questions.some((one) => !one.closed && !own(one, me).length) && (yours || !waits.some(({ who }) => isBy(me)(who)));
 
 /** The questions that stand in a post, each with its options to press and who chose what. Once the person has answered them all, each is one line, which a press opens again. */

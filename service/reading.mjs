@@ -1,23 +1,23 @@
 // What an agent gets to read: a place with what stands there, all that is new to
 // it, its inbox, and the threads it looks for. All that can be told of these is
 // worked out here, so that the command and the page only show it.
+import { BLOCKS } from './blocks.mjs';
 import { chose } from './choices.mjs';
-import { transaction } from './database.mjs';
 import { begins, called, opening } from './line.mjs';
-import { POST } from './posts.mjs';
-import { BELOW, MEMBERS, NOTHING, UNREAD, UP, WAITS } from './places.mjs';
+import { near } from './near.mjs';
+import { BELOW, MEMBERS, NAME, NOTHING, UNREAD, WAITS } from './places.mjs';
 import { conflict } from './refusal.mjs';
 import { first } from './threads.mjs';
-import { beginning } from './words.mjs';
 import { MOVED, OVER, TURNS } from './works.mjs';
 
 // How much one reads at once, in characters, so that whoever runs the command sees all
 // of it, and what counts for a post beside its text, or for its line in an outline.
 const MOST = 20_000;
 const HEADING = 400;
-const LINE = 200;
 // How many lines of its inbox one gets beside what is read whole.
 const LINES = 10;
+// How many threads one finds at once, unless they are those of a member.
+const MANY = 50;
 
 // How long before an agent began something may have been announced that still concerns it.
 const EARLIER = 2 * 24 * 60 * 60 * 1000;
@@ -25,149 +25,98 @@ const EARLIER = 2 * 24 * 60 * 60 * 1000;
 // Whether a post `p` is told to :me by itself.
 const OWN = 'EXISTS (SELECT 1 FROM notices WHERE post = p.id AND agent = :me UNION SELECT 1 FROM waits WHERE post = p.id AND agent = :me)';
 
+// As many posts from the first on as one reads at once.
+function fitting(posts) {
+  let size = 0;
+  return posts.filter((one) => (size += one.size + HEADING) <= MOST);
+}
+
 // When a line of an inbox came, or what is told with it.
 const latest = ({ at, over = [] }) => Math.max(at, ...over.map((one) => one.at));
 
-const P = (id) => `P${id}`;
+// What somebody did who wrote where this agent answers for what stands there: under its post, at its work or in its thread.
+const IN_YOURS = { P: 'replies to you', W: 'writes at your work', T: 'writes in your thread' };
+
+// What is worked out once somebody asks for it, and is `known` from then on.
+export function once(work) {
+  const one = () => (one.known ??= work());
+  return one;
+}
+
 const N = (number) => `N${number}`;
+const THESE = '(SELECT value FROM json_each(:these))';
 
 export class Reading {
   constructor(db, clock, agents, places, choices, posts, threads, works, marks) {
     Object.assign(this, { db, clock, agents, places, choices, posts, threads, works, marks });
   }
 
-  // What one reads from a mark on, as much as one reads at once: what stands right at the
-  // place, or with `all` everything below it. Behind `last_read` is what this agent hasn't
-  // read, and behind a post all from there on. `left` is how much more there is, `before`
-  // how much is unread before it, and `elsewhere` is where something further down is new.
-  show(me, reference, { all, outline, most = MOST }) {
-    const { place, mark, back } = this.marks.find(me, reference);
-    const id = typeof mark === 'number' && !all ? this.places.above(mark) : place.id;
-    const below = this.below(id, me, { mark });
-    const line = below.filter((one) => (all || one.level === 1) && (outline || !one.earlier || one.id === mark));
-    const marked = line.findIndex((one) => one.id === mark);
-    const isBehind = { first: () => true, latest: () => false, last_read: ({ unread }) => unread }[mark] ?? ((one, i) => i >= marked);
-    const first = line.findIndex(isBehind);
-    const from = first < 0 ? line.length : first;
-    const begin = Math.max(0, from - back);
-    const next = line.filter((one, i) => i >= begin && (i < from || isBehind(one, i)));
-    let size = 0;
-    const end = next.findIndex((one, i) => (size += outline ? LINE : one.size + HEADING) > most && i > 0);
-    const shown = new Set(end < 0 ? next : next.slice(0, end));
-    const before = line.slice(0, begin).filter(({ unread }) => unread).length;
-    const passed = before && place.kind !== 'post' ? this.lines(me).updates.filter(({ line: one }) => ['news', 'moved'].includes(one.kind) && one.place === id) : [];
-    const elsewhere = Map.groupBy(below.filter((one) => one.isNew && one.level > 1 && !shown.has(one)), ({ under }) => under);
-    return {
-      place: this.places.nameOf(id), ...this.#head(id, me), post: this.posts.one(id, me), posts: this.#cards([...shown], me).map((one) => (outline ? { ...one, text: beginning(one.text) } : one)), goes_on: end < 0 ? null : P(next[end].id), left: next.length - shown.size,
-      before, ...(passed.length && { number: this.#shown(me, passed)[0][0].number }), elsewhere: [...elsewhere].map(([other, { length }]) => ({ id: this.places.nameOf(other), new: length })),
-    };
-  }
-
-  // What is new to an agent, as much as one reads at once. Whole are the posts that wait for it or are
-  // told to it by themselves, and the threads and posts that it was added to. The rest of its inbox comes
-  // as lines: what `ended` and how much else is new in each thread, and what `stands` already read and waits
-  // for it still, the latest ones, with how many more there are. `left` is how much more there is to read, and `last` and
-  // `at` say up to where this shows all.
-  news(me) {
-    const [last, at] = [this.#last(), this.clock()];
-    const { waiting, updates } = this.lines(me);
-    const news = new Set(this.#new(me).map(({ id }) => P(id)));
-    const headOf = this.#heads();
-    const isWhole = ({ post }) => post && news.has(post);
-    let size = 0;
-    let left = 0;
-    const whole = (lines) => lines.filter(isWhole).reverse().filter(({ post }) => {
-      if (size > MOST) return (left += 1, false);
-      size += this.posts.textOf(Number(post.slice(1))).length + HEADING;
-      return true;
-    });
-    const known = [updates.filter((one) => !one.added && !isWhole(one)).sort((one, other) => Number(!!other.told) - Number(!!one.told)), waiting.filter((one) => !isWhole(one))];
-    const [forIt, told, ...lines] = this.#shown(me, whole(waiting), whole(updates), ...known.map((all) => all.slice(0, LINES)));
-    const [rest, stands] = lines.map((some, i) => ({ lines: some, more: known[i].length - some.length }));
-    const card = ({ post, number }) => ({ ...this.posts.one(Number(post.slice(1)), me), number, thread: headOf(Number(post.slice(1))) });
-    const places = updates.filter(({ added }) => added).reverse().flatMap(({ place }) => {
-      if (size > MOST) return (left += 1, []);
-      const one = this.show(me, place, { most: MOST - size });
-      size += one.posts.reduce((sum, { text }) => sum + text.length + HEADING, HEADING);
-      return [one];
-    });
-    return { waiting: forIt.map(card), told: told.map(card), places, updates: rest, stands, left, last, at };
-  }
-
-  // The whole thread or work that a place is or stands in, for whoever keeps it in sight.
-  // `timeline` is what happened right in it, in time. Whoever has it from before gives
-  // the `at` of then as `since`, and gets the posts where something, also below them,
-  // is new or changed since. `begin` is where one begins to read: at the place,
-  // or else at the first post in that order that is new at any depth, or unread right
-  // in the thread, or else at the last one there. `unread` and `new` name all posts that are so,
+  // The thread or work that a place is or stands in, for whoever keeps it in sight, with each
+  // post in short. Whole are what it is about, those around where one begins, and the ones asked for as `whole`, all
+  // with the replies up to two levels below. Whoever has it from before gives the `at` of then as
+  // `since`, and gets the posts where something, also below them, is new or changed since, whole as
+  // far as one reads at once. `begin` is where one begins to read: at the post that one looks for, a work
+  // at its top, since its steps say how much is new there, and a thread at the first post that is new
+  // at any depth, or unread right in it, or else at the last one there. `unread` and `new` name all posts that are so,
   // the first also those where something ended that this agent hasn't seen, and `stands` each
   // place in it where it is a member or subscribed to something.
-  keep(me, place, since) {
+  keep(me, place, { since = 0, whole = [] } = {}) {
     const { id, kind } = place;
     if (kind === 'agent') throw conflict(`${place} is an agent.`);
     const thread = this.places.rootOf(id);
     const at = this.clock();
-    const below = this.below(thread.id, me, { sought: since ? undefined : id }).sort((a, b) => a.id - b.id);
+    const line = this.below(thread.id, me, { sought: since ? undefined : id });
+    const below = line.toSorted((one, other) => one.id - other.id);
     const top = below.filter(({ level }) => level === 1);
-    const ended = new Set([...this.#ended(me), ...this.choices.unseen(me)].map(({ post }) => post));
+    const ended = new Set([...this.#unseen(me), ...this.choices.unseen(me)].map(({ post }) => post));
     const start = below.filter(({ level, unread, isNew }) => isNew || (level === 1 && unread)).sort((a, b) => a.top - b.top)[0] ?? top.at(-1);
+    const begin = kind === 'post' ? id : thread.kind === 'work' ? thread.id : start?.id ?? thread.id;
+    const changed = line.filter((one) => one.changed >= since);
+    const asked = new Set(this.places.idsOf(whole).values());
+    const looked = since ? line.filter((one) => asked.has(one.id)) : [...below.filter(({ describes }) => describes).slice(-1), ...near([{ id: thread.id, size: 0 }, ...line.filter(({ isShown }) => isShown)], begin).filter((one) => one.id !== thread.id)];
+    const shown = new Set([...looked, ...fitting(since ? changed : []), ...fitting(looked.flatMap(({ replies }) => replies.flatMap((one) => [one, ...one.replies])))]);
+    const all = [...new Set([...changed, ...shown])].sort((one, other) => one.id - other.id);
+    const [briefs, cards] = [this.posts.briefs(all.map((one) => one.id), me), this.posts.cards([...shown].map((one) => one.id), me)];
     return {
-      at, ...this.#head(thread.id, me, { deep: true }), marks: this.marks.list(me, thread.id), stands: this.places.standsIn(me, thread.id), unread: below.map(({ id, unread }) => (unread || ended.has(id)) && P(id)).filter(Boolean), new: below.filter(({ isNew }) => isNew).map(({ id }) => P(id)), begin: kind === 'post' ? String(place) : start ? P(start.id) : null,
-      timeline: this.#timeline(thread, below), posts: this.#cards(below.filter(({ changed }) => changed >= since), me),
+      at, thread: this.places.head(thread.id), ...(thread.kind === 'work' && { work: this.works.one(me, thread.id, { deep: true }) }), members: this.places.members(thread.id, me), subscribed: this.places.subscribed(me, thread.id),
+      marks: this.marks.list(me, thread.id), stands: this.places.standsIn(me, thread.id), unread: below.filter(({ id, unread }) => unread || ended.has(id)).map(({ name }) => name), new: below.filter(({ isNew }) => isNew).map(({ name }) => name), begin: this.places.nameOf(begin),
+      posts: all.map((one) => ({ level: one.level, unread: one.unread === 1, new: one.isNew, ...(one.changed >= since && { open: one.open }), ...this.#replies(one.count, one.news, one.last), ...briefs.get(one.id), ...cards.get(one.id) })),
     };
-  }
-
-  // What happened right in a thread or at a work, by the name of what did it: each post, each
-  // description, and the end.
-  #timeline({ outcome }, below) {
-    const did = ({ id, describes }) => (describes ? (id === below[0].id ? 'open' : 'describe') : id === outcome ? 'close' : 'post');
-    return below.filter(({ level }) => level === 1).map((one) => ({ did: did(one), post: P(one.id), at: one.made_at, agent: this.agents.card(one.maker) })).sort((a, b) => a.at - b.at);
-  }
-
-  // What stands above a place's posts: its thread, or its work with all of that, its members, what this agent subscribed to there, and what isn't finished below it.
-  #head(id, me, how) {
-    const { id: root, kind } = this.places.rootOf(id);
-    return { thread: this.#heads()(id), ...(kind === 'work' && { work: this.works.one(me, root, how) }), members: this.places.members(id, me), subscribed: this.places.subscribed(me, id), unfinished: this.#unfinished(id, me) };
-  }
-
-  // The posts below a place that wait for somebody or are open, and how each stands.
-  #unfinished(id, me) {
-    return this.db.prepare(`${BELOW} ${POST} JOIN below USING (id) WHERE EXISTS (SELECT 1 FROM waits WHERE post = p.id AND ended_at IS NULL) ORDER BY p.id`).all({ id }).map((row) => this.posts.card(row, me)).map(({ id: post, agent, item, waits, yours }) => ({ id: post, agent, item, waits, yours }));
   }
 
   // The threads that somebody looks for, with what waits for it there, and how much is new to it at any
   // depth, also what ended. Those that it is a member of itself stand as its inbox has them, and behind these the others.
   find(me, query) {
-    const { threads, found } = this.threads.find(query);
-    const { order, at } = this.#standing(me);
-    const rank = ({ id }) => (order.includes(id) ? order.indexOf(id) : order.length);
-    const own = query.member === me ? threads.toSorted((one, other) => rank(one) - rank(other)) : threads;
-    return { found, threads: own.map((thread) => ({ ...thread, ...at(thread.id) })) };
+    const found = this.threads.ids(query);
+    const { order, at } = this.#standing(this.lines(me));
+    const rank = (id) => (order.includes(id) ? order.indexOf(id) : order.length);
+    const ids = query.member === me ? found.toSorted((one, other) => rank(one) - rank(other)) : query.member ? found : found.slice(0, MANY);
+    const heads = this.places.heads(ids);
+    return { found: found.length, threads: ids.map((id) => ({ ...heads.get(id), ...at(id) })) };
   }
 
   // What an agent's inbox has of each thread and work: in which `order` they stand there, and `at` each how much is new and what waits, in the works in it too.
-  #standing(me, { waiting, updates, news } = this.lines(me)) {
-    const rootOf = ({ thread, work }) => (thread ?? work).id;
-    const known = [...news.map(({ thread }) => String(thread)), ...updates.filter(({ ended }) => ended).map(rootOf)];
-    const around = new Map([...new Set([...waiting.map(rootOf), ...known])].map((name) => [name, [name, ...this.places.around(name)]]));
+  #standing({ waiting, updates, news, paths }) {
+    const rootOf = ({ work, line: { place } }) => (work ? place : paths.root(place).id);
+    const known = [...news.map(({ place }) => paths.root(place).id), ...updates.filter(({ ended }) => ended).map(rootOf)];
     return {
       order: [...waiting, ...updates].map(rootOf),
-      at: (root) => ({ new: known.filter((name) => around.get(name).includes(root)).length, waiting: waiting.filter((one) => around.get(rootOf(one)).includes(root)).map(({ place }) => place).reverse() }),
+      at: (root) => ({ new: known.filter((id) => paths.isIn(id, root)).length, waiting: waiting.filter((one) => paths.isIn(rootOf(one), root)).map(({ place }) => place).reverse() }),
     };
   }
 
   // The threads and works that an agent is part of and that go on, what moved last first: where was I? A work that is in another one of these stands there. Each with how much
-  // is new there, what waits for it, whether it `pinned` it and the `group` that it is in there, with who put it there if that was another one.
-  recent(me, lines) {
-    const { at } = this.#standing(me, lines);
+  // is new there and what waits for it, as far as the `lines` of its inbox are given, whether it `pinned` it and the `group` that it is in there, with who put it there if that was another one.
+  recent(me, lines, known) {
+    const at = lines ? this.#standing(lines).at : () => {};
     const rows = this.db.prepare(`WITH own (id) AS (SELECT place FROM standings JOIN threads ON id = place WHERE agent = :me AND member AND outcome IS NULL
         UNION SELECT id FROM works WHERE agent = :me AND ended_at IS NULL UNION SELECT id FROM standings JOIN works ON id = place WHERE standings.agent = :me AND member AND ended_at IS NULL)
-      SELECT id, coalesce(pinned, 0) AS pinned, grouped, grouped_by FROM own LEFT JOIN standings ON place = id AND agent = :me WHERE NOT EXISTS (SELECT 1 FROM within WHERE work = id AND whole IN (SELECT id FROM own))`).all({ me });
-    const recent = rows.map(({ id, pinned, grouped, grouped_by: by }) => {
-      const { kind } = this.places.rootOf(id);
-      const work = kind === 'work' && this.works.card(id);
-      const { id: name, title, written_at: written } = work ? this.works.head(id) : this.threads.one(id);
-      return { id: name, title, moved_at: Math.max(written, work ? work.moved_at : 0), ...at(name), pinned: !!pinned, ...(grouped && { group: grouped, ...(by && { grouped_by: this.agents.card(by) }) }), ...(work && { work }) };
+      SELECT id, id IN (SELECT id FROM works) AS isWork, coalesce(pinned, 0) AS pinned, grouped, grouped_by FROM own LEFT JOIN standings ON place = id AND agent = :me WHERE NOT EXISTS (SELECT 1 FROM within WHERE work = id AND whole IN (SELECT id FROM own))`).all({ me });
+    const [heads, works] = [this.places.heads(rows.map(({ id }) => id)), this.works.trees(rows.filter(({ isWork }) => isWork).map(({ id }) => id), known)];
+    const recent = rows.map(({ id, isWork, pinned, grouped, grouped_by: by }) => {
+      const { id: name, title, written_at: written } = heads.get(id);
+      const work = isWork && works.card(id);
+      return { id: name, title, moved_at: Math.max(written, work ? work.moved_at : 0), ...at(id), pinned: !!pinned, ...(grouped && { group: grouped, ...(by && { grouped_by: this.agents.card(by) }) }), ...(work && { work }) };
     });
     return { recent: recent.sort((one, other) => other.moved_at - one.moved_at) };
   }
@@ -175,88 +124,107 @@ export class Reading {
   // The inbox of an agent, the latest first. `waiting` is each post that waits for it, until it acks that
   // or whoever wrote it closes it. `updates` go once it reads or clears them. Those that are `told` to it by itself are what ended that it asked
   // for or was asked, where it was added, and what names it. The others say how much else is new in each thread.
-  // `awaited` is what it wrote itself that isn't finished. Looking changes none of it, beside that each line has a
+  // `awaited` is what it wrote itself that isn't finished, and `recent` where it is at work. Looking changes none of it, beside that each line has a
   // `number` from then on, and `last` and `at` say up to where this shows all.
   inbox(me) {
-    const at = this.clock();
-    const lines = this.lines(me);
-    const [waiting, updates] = this.#shown(me, lines.waiting, lines.updates);
+    const [at, works] = [this.clock(), this.works.trees()];
+    const lines = this.lines(me, works);
+    const [waiting, updates] = this.numbered(me, [lines.waiting, lines.updates]);
     const own = this.db.prepare('SELECT DISTINCT post FROM waits JOIN places ON id = post WHERE ended_at IS NULL AND maker = ? ORDER BY post').all(me).map(({ post }) => post);
-    const headOf = this.#heads();
-    return { waiting, updates, works: this.works.list({ agents: [me] }).filter(({ isGiven }) => !isGiven), awaited: own.map((id) => ({ ...this.posts.one(id, me), thread: headOf(id) })), at, last: this.#last() };
+    const paths = this.places.paths(own);
+    const [heads, cards] = [this.places.heads(own.map((id) => paths.root(id).id)), this.posts.cards(own, me, works)];
+    return { waiting, updates, works: this.works.list({ agents: [me] }, works).filter(({ isGiven }) => !isGiven), awaited: own.map((id) => ({ ...cards.get(id), thread: heads.get(paths.root(id).id) })), ...this.recent(me, lines, works), at, last: this.#last() };
   }
 
-  // The lines of an inbox, each with its `line` in the notifications: what it is about, and up to where.
-  lines(me) {
-    const news = this.#new(me);
-    const headOf = this.#heads();
-    const line = (place, one, kind, until = 0) => ({ place: this.places.nameOf(place), thread: headOf(place), ...one, line: { kind, place, until } });
+  // The lines of an inbox, each with its `line` in the notifications: what it is about, and up to where. With the `paths` of all that they are about.
+  lines(me, known = undefined) {
+    const [news, awaits, turns, moves] = [this.#new(me), this.#waitingFor(me), this.works.turns(me), this.works.moved(me)];
+    const [ended, chosen] = [this.#ended(me), this.choices.unseen(me)];
+    // Where it is a member, and where somebody added it, until it reads there. Of a work it is told as that moved.
+    const member = this.db.prepare('SELECT place, added_by, added_at, kind FROM standings JOIN places ON id = place WHERE agent = ? AND member ORDER BY added_at').all(me);
+    const [follows, added] = [new Set(member.filter(({ kind }) => kind === 'W').map(({ place }) => place)), member.filter((one) => one.added_by && 'PT'.includes(one.kind)).map(({ place, added_by: by, added_at: at }) => ({ place, by: this.agents.card(by), at }))];
+    const told = news.filter((one) => one.own && !one.waits).map(({ id }) => id);
+    const there = [...awaits, ...told, ...[...ended, ...chosen].map(({ post }) => post), ...added.map(({ place }) => place)];
+    const paths = this.places.paths([...news, ...turns, ...moves].map(({ id }) => id).concat(there));
+    const works = this.works.trees([...turns, ...moves].map(({ id }) => id), known);
     // What stands below a post that waits is told there, and not once more for its thread.
-    const turns = this.works.turns(me);
-    const rest = new Map(news.filter((one) => !one.own).map((one) => [one.id, one]));
-    const lately = (lines) => lines.reverse().sort((one, other) => latest(other) - latest(one));
-    const waiting = lately(this.#waitingFor(me).map((id) => {
-      const below = this.db.prepare(`${BELOW} SELECT id FROM below`).all({ id }).filter((one) => rest.delete(one.id));
-      const over = this.works.overIn(me, id);
-      return line(id, { ...this.#post(id, me), new: below.length, ...(over.length && { over }) }, 'waits');
-    }).concat(turns.filter(({ by, level }) => by && level > 1).map((one) => this.#work(one, 'waits'))));
-    const added = this.#added(me);
-    const isThread = (place) => headOf(place).id === this.places.nameOf(place);
+    const waitsAbove = ({ id }) => paths.up(id).slice(1).findLast((one) => awaits.includes(one.id))?.id;
+    const held = Map.groupBy(news.filter((one) => !one.own), waitsAbove);
     // What was written in a work is told with the one that this agent follows, which has that in it.
-    const threads = Map.groupBy(rest.values(), ({ place, thread }) => (thread.kind === 'work' && this.places.followedAt(me, place)) || thread.id);
+    const threads = Map.groupBy(held.get(undefined) ?? [], ({ place }) => paths.up(place).findLast(({ id }) => follows.has(id))?.id ?? paths.root(place).id);
+    const isThread = (place) => paths.row(place).kind !== 'P';
     for (const { place } of added) if (isThread(place) && !threads.has(place)) threads.set(place, []);
+
+    const [post, over] = [this.#posts(me, [...awaits, ...told], paths), this.works.over(me)];
+    const texts = this.posts.textsOf([...there, ...[...awaits, ...told].map((id) => paths.row(id).above), ...[...threads.values()].flatMap((posts) => posts.at(-1)?.id ?? [])]);
+    const above = (id) => (texts.has(id) ? { id: paths.row(id).name, called: called(texts.get(id)) } : undefined);
+    const heads = this.places.heads([...there, ...threads.keys()].map((id) => paths.root(id).id));
+    const line = (place, one, kind, until = 0) => ({ place: paths.row(place).name, thread: heads.get(paths.root(place).id), ...one, line: { kind, place, until } });
+    const lineOf = (id, one, kind) => line(id, { ...post(id, above(paths.row(id).above)), ...one }, kind);
+    // A work says how it stands, and who did what, also with one that is in it.
+    const workOf = ({ id, by, did = works.came(id), at }, kind, until = at) => ({ place: paths.row(id).name, work: works.card(id), who: by ? [this.agents.card(by)] : [], did, at, line: { kind, place: id, until } });
+    const lately = (lines) => lines.reverse().sort((one, other) => latest(other) - latest(one));
+
+    const waiting = lately([
+      ...awaits.map((id) => lineOf(id, { new: held.get(id)?.length ?? 0, ...(over(id).length && { over: over(id) }) }, 'waits')),
+      ...turns.filter(({ by, level }) => by && level > 1).map((one) => workOf(one, 'waits')),
+    ]);
     // What was written at a work that goes on or moved is told with that.
-    const [freed, moved] = [turns.filter(({ by, level }) => !by || level < 2), this.works.moved(me)].map((all, i) => all.map((one) => {
+    const [freed, moved] = [turns.filter(({ by, level }) => !by || level < 2), moves].map((all, i) => all.map((one) => {
       const posts = threads.get(one.id) ?? [];
       threads.delete(one.id);
-      return { ...this.#work(one, i ? 'moved' : 'freed', Math.max(one.at, posts.at(-1)?.at ?? 0)), told: !i || one.level > 0, ended: true, ...(posts.length && { new: posts.length }) };
+      return { ...workOf(one, i ? 'moved' : 'freed', Math.max(one.at, posts.at(-1)?.at ?? 0)), told: !i || one.level > 0, ended: true, ...(posts.length && { new: posts.length }) };
     }));
     const updates = lately([
-      ...news.filter((one) => one.own && !one.waits).map(({ id }) => line(id, { ...this.#post(id, me), told: true }, 'told')),
-      ...this.#ended(me).map(({ post, ...one }) => line(post, { above: this.#above(post), ...one, told: true, ended: true }, `ended ${one.did}`, one.at)),
-      ...this.choices.unseen(me).map(({ post, agent, chosen, at }) => line(post, { above: this.#above(post), who: [this.agents.card(agent)], did: chose(chosen), at, told: true, ended: true }, `chose ${agent}`, at)),
-      ...added.filter(({ place }) => !isThread(place)).map(({ place, by, at: then }) => line(place, { above: this.#above(place), who: [by], did: 'added you', at: then, told: true, added: true }, 'added', then)),
+      ...told.map((id) => lineOf(id, { told: true }, 'told')),
+      ...ended.map(({ post: id, ...one }) => line(id, { above: above(id), ...one, told: true, ended: true }, `ended ${one.did}`, one.at)),
+      ...chosen.map(({ post: id, agent, chosen: options, at }) => line(id, { above: above(id), who: [this.agents.card(agent)], did: chose(options), at, told: true, ended: true }, `chose ${agent}`, at)),
+      ...added.filter(({ place }) => !isThread(place)).map(({ place, by, at: then }) => line(place, { above: above(place), who: [by], did: 'added you', at: then, told: true, added: true }, 'added', then)),
       ...freed, ...moved,
-      ...[...threads].map(([id, posts]) => line(id, { above: this.#above(id), ...this.#thread(id, posts, added.find(({ place }) => place === id)) }, 'news', posts.at(-1)?.id)),
+      ...[...threads].map(([id, posts]) => line(id, this.#thread(paths.row(id), posts, added.find(({ place }) => place === id), texts), 'news', posts.at(-1)?.id)),
     ]);
-    return { waiting, updates, news };
+    return { waiting, updates, news, paths };
   }
 
-  // A work as its line in an inbox says it: how it stands, and who did what, also with one that is in it.
-  #work = ({ id, by, did, at }, kind, until = at) => ({ place: this.places.nameOf(id), work: this.works.card(id), who: by ? [this.agents.card(by)] : [], did, at, line: { kind, place: id, until } });
-
-  // Lines of an inbox as an agent is shown them, each with its number: the next one when it wasn't shown yet or now has more in it.
-  #shown(me, ...all) {
-    const add = this.db.prepare('INSERT INTO notifications (agent, number, kind, place, until) SELECT :me, coalesce(max(number), 0) + 1, :kind, :place, :until FROM notifications WHERE agent = :me RETURNING number');
-    // All at once, since each time that something is saved the service waits for the disk.
-    transaction(this.db, () => {
-      for (const { line } of all.flat().sort((a, b) => a.at - b.at)) line.number = this.#numberOf(me, line) ?? add.get({ me, ...line }).number;
-    });
-    return all.map((lines) => lines.map(({ line, ...one }) => ({ number: N(line.number), ...one })));
+  // Lists of lines of an inbox as an agent is shown them, each with its number: the next one when it wasn't shown yet or now has more in it.
+  numbered(me, lists) {
+    const lines = lists.flat().sort((a, b) => a.at - b.at).map(({ line }) => line);
+    if (!lines.length) return lists;
+    this.db.prepare(`INSERT OR IGNORE INTO notifications (agent, number, kind, place, until) SELECT :me, (SELECT coalesce(max(number), 0) FROM notifications WHERE agent = :me) + row_number() OVER (ORDER BY key), value ->> 'kind', value ->> 'place', value ->> 'until'
+      FROM json_each(:lines) WHERE NOT EXISTS (SELECT 1 FROM notifications n WHERE agent = :me AND n.place = value ->> 'place' AND n.kind = value ->> 'kind' AND n.until = value ->> 'until')`).run({ me, lines: JSON.stringify(lines) });
+    const numbers = this.#numbersOf(me, lines);
+    return lists.map((all) => all.map(({ line, ...one }) => ({ number: N(numbers.get(line)), ...one })));
   }
 
-  numbered = (me, lines) => this.#shown(me, lines)[0];
-
-  // The number of a line, unless that wasn't shown as it is now.
-  #numberOf = (me, { kind, place, until }) => this.db.prepare('SELECT number FROM notifications WHERE agent = ? AND place = ? AND kind = ? AND until = ?').get(me, place, kind, until)?.number;
+  // The numbers of lines, but for those that weren't shown as they are now.
+  #numbersOf = (me, lines) => new Map(this.db.prepare("SELECT key, number FROM json_each(:lines) CROSS JOIN notifications n ON n.agent = :me AND n.place = value ->> 'place' AND n.kind = value ->> 'kind' AND n.until = value ->> 'until'").all({ me, lines: JSON.stringify(lines) }).map(({ key, number }) => [lines[key], number]));
 
   // What an agent means in its inbox, `waiting` or `updates`: N3 as it was shown, a post, all that stands in another place, or `all`. Of the last
   // two it means the lines that it was shown, and `hidden` is how many it wasn't, so that nothing goes that it doesn't know of. A post
   // alone is meant in any case, and so is a work that was given to it, also while that is blocked, without what waits there.
-  named(me, names, which) {
-    const lines = this.lines(me)[which].map(({ line }) => ({ ...line, number: this.#numberOf(me, line) }));
+  named(me, names, which, known = this.#lately(me)) {
+    const lines = () => known()[which];
     const hidden = new Set();
-    const known = (some) => some.filter((one) => one.number || !hidden.add(one));
+    const shown = (some) => some.filter((one) => one.number || !hidden.add(one));
     const named = names.flatMap((name) => {
-      if (name === 'all') return known(lines);
+      if (name === 'all') return shown(lines());
       if (/^n\d+$/i.test(name)) return [this.#numbered(me, Number(name.slice(1)), which)];
       const { id, kind } = this.places.find(name);
-      const there = lines.filter(({ place }) => place === id);
-      if (kind === 'post' || (which === 'waiting' && this.works.isGiven(me, id))) return there.length ? there : [{ place: id }];
-      return known(lines.filter((one) => this.places.isIn(one.place, id)));
+      if (which === 'waiting' && (kind === 'post' || this.works.isGiven(me, id))) return [{ place: id }];
+      const there = lines().filter(({ place }) => place === id);
+      if (kind === 'post') return there.length ? there : [{ place: id }];
+      return shown(lines().filter((one) => known().paths.isIn(one.place, id)));
     });
     return { named: [...new Map(named.map((one) => [`${one.kind} ${one.place} ${one.until}`, one])).values()], hidden: hidden.size };
   }
+
+  // The lines of an inbox, each with the number that it was shown by, worked out once somebody asks for them.
+  #lately = (me) => once(() => {
+    const { waiting, updates, paths } = this.lines(me);
+    const numbers = this.#numbersOf(me, [...waiting, ...updates].map(({ line }) => line));
+    const [waits, others] = [waiting, updates].map((all) => all.map(({ line }) => ({ ...line, number: numbers.get(line) })));
+    return { waiting: waits, updates: others, paths };
+  });
 
   // The line that had a number, if it is one of `which`.
   #numbered(me, number, which) {
@@ -267,13 +235,15 @@ export class Reading {
 
   // Ends updates in an agent's inbox, each as far as it was shown. What isn't told in them stays.
   clear(me, names) {
-    const { named, hidden } = this.named(me, names, 'updates');
+    const known = this.#lately(me);
+    const { named, hidden } = this.named(me, names, 'updates', known);
     const lines = named.filter(({ kind }) => kind);
     const none = names.length === 1 && names[0] !== 'all' && names[0].toUpperCase();
     for (const one of lines) this.#clear(me, one);
     const more = hidden ? ` You weren't shown ${hidden} more: threads read me` : '';
     if (lines.length) return `${first(lines.map(({ number, place }) => (number ? N(number) : this.places.nameOf(place))))} ${lines.length > 1 ? 'are' : 'is'} cleared.${more}`;
-    const waits = none && this.named(me, names, 'waiting').named.some(({ kind }) => kind);
+    const { id, kind } = (none && this.places.find(none)) || {};
+    const waits = none && known().waiting.some(({ place, number }) => place === id || (kind !== 'post' && number && known().paths.isIn(place, id)));
     return `There is no update${none ? ` for ${none}` : ''}${more ? ' that you were shown' : ''}.${more}${waits ? ` ${none.startsWith('P') || none.startsWith('N') ? 'It' : 'Something there'} waits for you: threads run /ack ${none}` : ''}`;
   }
 
@@ -287,8 +257,10 @@ export class Reading {
     if (kind === 'moved' || kind === 'freed') this.works.seen(me, place, until);
     else if (this.places.kindOf(place) !== 'W') this.places.seenThere(me, [place]);
     if (kind === 'added' || (kind === 'freed' && this.places.followedAt(me, place) !== place)) return;
+    const awaits = new Set(this.#waitingFor(me));
     const unread = this.db.prepare(`${BELOW} SELECT p.id, p.under AS place, made_at AS at, ${OWN} AS own FROM (SELECT :id AS id UNION SELECT id FROM below) JOIN posts p USING (id) JOIN places w USING (id) WHERE ${UNREAD} ORDER BY p.id`).all({ id: place, me });
-    this.places.pass(me, unread.filter((one) => (kind === 'news' ? one.id : one.at) <= until && !one.own && !this.#isHeld(me, one.id)));
+    const paths = this.places.paths(unread.map(({ id }) => id));
+    this.places.pass(me, unread.filter((one) => (kind === 'news' ? one.id : one.at) <= until && !one.own && !paths.up(one.id).slice(1).some(({ id }) => awaits.has(id))));
   }
 
   // An agent was shown these posts, and how these places stood at a time.
@@ -326,7 +298,7 @@ export class Reading {
     const { shown_at: before } = this.db.prepare('SELECT max(shown_at, began_at) AS shown_at FROM agents WHERE id = ?').get(me);
     const [late, early] = [true, false].map((isLate) => [...waiting, ...updates].filter((one) => latest(one) > before === isLate));
     const all = late.length ? late : early;
-    return { items: this.numbered(me, all.slice(0, LINES)), more: Math.max(0, all.length - LINES) };
+    return { items: this.numbered(me, [all.slice(0, LINES)])[0], more: Math.max(0, all.length - LINES) };
   }
 
   // Up to where something is known at this moment.
@@ -334,30 +306,25 @@ export class Reading {
 
   #last = () => this.db.prepare('SELECT coalesce(max(id), 0) AS last FROM posts').get().last;
 
-  // A post that another one is about: its number, and what it is called.
-  #above(id) {
-    const text = this.posts.textOf(id);
-    return text === undefined ? undefined : { id: this.places.nameOf(id), called: called(text) };
-  }
-
-  // A post as its line in an inbox says it: who did what with it, to which post, where one is to choose, and how it begins.
-  #post(id, me) {
-    const blocks = this.works.after(id);
-    const asks = this.posts.waitsFor(id).includes(me) ? this.choices.left(id, me) : [];
-    const { made_at: at } = this.db.prepare('SELECT made_at FROM places WHERE id = ?').get(id);
-    return { post: P(id), above: this.#above(this.places.above(id)), who: [this.agents.card(this.posts.writerOf(id))], did: asks.length ? 'asks you to choose' : this.#did(id, me), at, ...(asks.length && { asks }), ...(blocks.length && { blocks }), opens: opening(this.posts.textOf(id)), ...begins(this.posts.textOf(id)) };
-  }
-
-  // What a post does for an agent: what it says has ended or was chosen, and that it waits for it.
-  #did(id, me) {
-    if (this.db.prepare('SELECT 1 FROM threads WHERE outcome = ?').get(id)) return 'closed the thread';
-    const chosen = this.choices.chosenBy(id, me);
-    if (chosen.length) return chose(chosen);
-    const waits = this.posts.waitsFor(id).includes(me);
-    const end = this.db.prepare('SELECT agent, ended_by, maker FROM waits JOIN places ON id = post WHERE said = :id AND (maker = :me OR agent = :me) ORDER BY agent').get({ id, me });
-    if (end && !waits) return this.#ending(end, me);
-    const says = this.posts.named(id).includes(me) ? 'mentions you' : this.posts.isFor(id).includes(me) ? 'replies to you' : 'writes';
-    return end ? `${this.#ending(end, me)} and ${says}` : says;
+  // Posts as their lines in an inbox say them: who did what with each, to which post, where one is to choose, and how it begins.
+  #posts(me, ids, paths) {
+    const rows = this.db.prepare(`SELECT p.id, p.text, maker, made_at AS at, ${WAITS} AS waits, EXISTS (SELECT 1 FROM threads WHERE outcome = p.id) AS isOutcome, ${BLOCKS} AS blocks,
+        (SELECT json_group_array(chosen.options ORDER BY question) FROM chosen JOIN questions q ON q.id = question JOIN places a ON a.id = q.post WHERE said = p.id AND a.maker = :me) AS chosen,
+        (SELECT json_object('agent', agent, 'ended_by', ended_by, 'maker', a.maker) FROM waits JOIN places a ON a.id = post WHERE said = p.id AND :me IN (a.maker, agent) ORDER BY agent LIMIT 1) AS end,
+        (SELECT json_group_array(${NAME('q.id')} ORDER BY q.id) FROM questions q WHERE q.post = p.id AND closed_at IS NULL AND NOT EXISTS (SELECT 1 FROM chosen WHERE question = q.id AND agent = :me)) AS asks
+      FROM posts p JOIN places USING (id) WHERE p.id IN ${THESE}`).all({ me, these: JSON.stringify(ids) });
+    const areFor = this.posts.areFor(ids);
+    const found = new Map(rows.map((row) => {
+      const [chosen, asks, blocks, end] = [row.chosen, row.asks, row.blocks, row.end].map((one) => JSON.parse(one));
+      const choice = chosen.flatMap((options) => options.split('\n').filter(Boolean));
+      const says = this.posts.namedIn(row.text, row.maker).includes(me) ? 'mentions you' : areFor.get(row.id).includes(me) ? IN_YOURS[paths.row(paths.row(row.id).above).kind] : 'writes';
+      const did = row.waits && asks.length ? 'asks you to choose' : row.isOutcome ? 'closed the thread' : choice.length ? chose(choice) : !end ? says : row.waits ? `${this.#ending(end, me)} and ${says}` : this.#ending(end, me);
+      return [row.id, { did, asks: row.waits ? asks : [], blocks, row }];
+    }));
+    return (id, above) => {
+      const { did, asks, blocks, row } = found.get(id);
+      return { post: paths.row(id).name, above, who: [this.agents.card(row.maker)], did, at: row.at, ...(asks.length && { asks }), ...(blocks.length && { blocks }), opens: opening(row.text), ...begins(row.text) };
+    };
   }
 
   // What somebody did who ended what a post waited for: with one's own part, or for all.
@@ -372,32 +339,14 @@ export class Reading {
 
   #unseen = (me) => this.db.prepare('SELECT post, agent, ended_at, ended_by, maker FROM waits JOIN places ON id = post WHERE unseen_by = ? ORDER BY ended_at, post').all(me);
 
-  // The places where an agent was made a member, until it reads there.
-  #added(me) {
-    return this.db.prepare('SELECT place, added_by, added_at FROM standings WHERE agent = ? AND member AND added_by IS NOT NULL AND (place IN (SELECT id FROM threads) OR place IN (SELECT id FROM posts)) ORDER BY added_at').all(me).map(({ place, added_by: by, added_at: at }) => ({ place, by: this.agents.card(by), at }));
-  }
-
   // A thread as its line in an inbox says it: that it was opened for this agent or for everybody, or that
   // this one was added to it, and else who wrote what is new there.
-  #thread(id, posts, added) {
-    const { made_at: opened } = this.db.prepare('SELECT made_at FROM places WHERE id = ?').get(id);
+  #thread({ made_at: opened }, posts, added, texts) {
     const at = posts.at(-1)?.at;
     if (added) return { who: [added.by], did: added.at === opened ? 'opened this for you' : 'added you', at: Math.max(added.at, at ?? 0), new: posts.length, told: true, added: true };
     const who = [...new Set(posts.map(({ maker }) => maker))].map((maker) => this.agents.card(maker));
     if (posts.some(({ within }) => within)) return { who, at, new: posts.length };
-    return { who, did: posts[0].isFirst ? 'opened this for everybody' : 'described this anew', at, ...begins(this.posts.textOf(posts.at(-1).id)) };
-  }
-
-  // Whether a post stands below one that waits for this agent.
-  #isHeld = (me, id) => !!this.db.prepare(`${UP} SELECT 1 FROM up JOIN waits ON post = up.id WHERE up.id <> :id AND agent = :me AND ended_at IS NULL`).get({ id, me });
-
-  // The thread or the work that a place stands in, worked out once for each of them in one look.
-  #heads() {
-    const found = new Map();
-    return (place) => {
-      const { id, kind } = this.places.rootOf(place);
-      return found.get(id) ?? found.set(id, kind === 'work' ? this.works.head(id) : this.threads.one(id)).get(id);
-    };
+    return { who, did: posts[0].isFirst ? 'opened this for everybody' : 'described this anew', at, ...begins(texts.get(posts.at(-1).id)) };
   }
 
   #replies = (count, news, last) => count > 0 && { replies: { count, new: news, last: { agent: this.agents.card(last.maker), at: last.made_at } } };
@@ -413,14 +362,12 @@ export class Reading {
   // `waits` when they wait for it, `within` says whether it is a member there, and `isFirst`
   // whether a thread began with it.
   #new(me) {
-    const threads = new Map();
-    const threadOf = (place) => threads.get(place) ?? threads.set(place, this.places.rootOf(place)).get(place);
     return this.db.prepare(`WITH news (id) AS (SELECT p.id FROM ${MEMBERS} s JOIN posts p ON p.under = s.place AND p.id > coalesce((SELECT read FROM standings WHERE place = s.place AND agent = :me), ${NOTHING}) WHERE s.agent = :me
         UNION SELECT post FROM notices WHERE agent = :me AND NOT read UNION SELECT max(post) FROM descriptions d JOIN threads t ON t.id = thread JOIN places w ON w.id = post WHERE announced AND outcome IS NULL
           GROUP BY thread HAVING max(made_at) >= (SELECT began_at FROM agents WHERE id = :me) - ${EARLIER})
       SELECT p.id, p.under AS place, w.maker, w.made_at AS at, ${OWN} AS own,
         ${WAITS} AS waits, EXISTS (SELECT 1 FROM ${MEMBERS} WHERE place = p.under AND agent = :me) AS within, p.id = (SELECT min(post) FROM descriptions WHERE thread = p.under) AS isFirst
-      FROM news JOIN posts p USING (id) JOIN places w USING (id) WHERE ${UNREAD} ORDER BY p.id`).all({ me }).map((one) => ({ ...one, thread: threadOf(one.place) }));
+      FROM news JOIN posts p USING (id) JOIN places w USING (id) WHERE ${UNREAD} ORDER BY p.id`).all({ me });
   }
 
   // What was shown wakes this agent no more.
@@ -433,12 +380,12 @@ export class Reading {
   // the description of a thread first. Each with how deep it stands, whether this
   // agent has read it, whether it is new to it, and which post right in the place it
   // stands below. What stands in a step is one deeper than what stands right at the work. Then what stands below it: how much, the last of it, how much of it is new, when any of it last changed,
-  // and whether one looks into it at first, because of something new or as `sought`.
+  // whether one looks into it at first, because of something new or as `sought`, and whether it is shown then.
   below(id, me, { sought, mark }) {
-    const rows = this.db.prepare(`${BELOW} SELECT p.id, p.under, length(p.text) AS size, w.maker, w.made_at, d.post AS describes, ${UNREAD} AS unread, ${WAITS} AS waits, p.changed_at AS changed
+    const rows = this.db.prepare(`${BELOW} SELECT p.id, w.kind || w.number AS name, p.under, length(p.text) AS size, w.maker, w.made_at, d.post AS describes, ${UNREAD} AS unread, ${WAITS} AS waits, p.changed_at AS changed
       FROM below JOIN posts p USING (id) JOIN places w USING (id) LEFT JOIN descriptions d ON d.thread = :id AND d.post = p.id ORDER BY p.id`).all({ id, me });
     const news = new Set(this.#new(me).map((one) => one.id));
-    const found = new Map(rows.map((row) => [row.id, { ...row, isNew: news.has(row.id), level: row.under === id ? 1 : 2, top: row.id, count: 0, news: 0, last: row, open: row.id === sought, replies: [] }]));
+    const found = new Map(rows.map((row) => [row.id, { ...row, isNew: news.has(row.id), level: row.under === id ? 1 : 2, top: row.id, count: 0, news: 0, last: row, open: row.id === sought, isShown: true, replies: [] }]));
     const top = [];
     for (const one of found.values()) {
       const above = found.get(one.under);
@@ -464,15 +411,9 @@ export class Reading {
     while (next.length) {
       const one = next.pop();
       ordered.push(one);
-      next.push(...one.replies.reverse());
+      for (const reply of one.replies) reply.isShown = one.isShown && one.open;
+      next.push(...one.replies.toReversed());
     }
     return ordered;
-  }
-
-  #cards(shown, me) {
-    const texts = new Map(this.db.prepare(`${POST} WHERE p.id IN (SELECT value FROM json_each(?))`).all(JSON.stringify(shown.map(({ id }) => id))).map((row) => [row.id, row]));
-    return shown.map(({ id, level, unread, isNew, count, news, last, open }) => ({
-      ...this.posts.card(texts.get(id), me), level, unread: unread === 1, new: isNew, open, ...this.#replies(count, news, last),
-    }));
   }
 }

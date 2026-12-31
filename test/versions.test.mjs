@@ -33,7 +33,7 @@ test('a command works with each service of the same first number, and each sessi
   assert.deepEqual([await says(second, 'ada', ...ASKS), await says(second, 'ada', ...ASKS)], [[0, 'No turns.\n\nThis command is 1.1.0, and you last used 1.0.0. New since then:\n  A line can hold more.'], [0, 'No turns.']]);
   assert.equal((await says(second, 'ada', 'write', '/open --to A2 One\nx'))[0], 0);
   assert.equal((await says(second, 'ada', 'write', 'T1', '@A2 Ready?'))[0], 0);
-  assert.match((await waiting)[1], /^N\d, P3 in T1, A1 mentions you, .*: Ready\?\n/);
+  assert.match((await waiting)[1], /^N\d, P2 in T1, A1 mentions you, .*: Ready\?\n/);
   assert.equal(service.log.filter(({ status }) => status >= 400).length, 0);
 });
 

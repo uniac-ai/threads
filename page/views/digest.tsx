@@ -1,11 +1,11 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from "react";
-import { allIn, type Post, type Step } from "../control/service";
+import { allIn, type Shown, type Step } from "../control/service";
 import { along, type Point } from "./along";
 import { day, Quiet, short, Time, useLeaving } from "./parts";
-import { beginning, Words } from "./prose";
+import { Words } from "./prose";
 import { awaited } from "./signs";
 import type { Props } from "./thread";
-import { howIs, Sign, type How } from "./works";
+import { howIs, type How } from "./works";
 
 type Place = Props["line"][number];
 /** A line of the digest: a place, or the name of what begins there. */
@@ -40,7 +40,7 @@ export function piecesOf(rows: Row[], hows: Map<string, How>): Piece[] {
   rows.forEach((row, from) => {
     if ("part" in row) return;
     const how = hows.get(row.at);
-    if (how) pieces.push({ from, lines: 1, what: `step digest__piece--${how.replace(" ", "-")}` });
+    if (how) pieces.push({ from, lines: 1, what: `step digest__mark--${how.replace(" ", "-")}` });
     const what = row.waits ?? (row.isNew && "new");
     if (!what) return;
     const [last, isNew] = [pieces.at(-1), !!row.waits && !!row.isNew];
@@ -49,6 +49,8 @@ export function piecesOf(rows: Row[], hows: Map<string, How>): Piece[] {
   });
   return pieces;
 }
+
+const classOf = ({ what, isNew }: Pick<Piece, "what" | "isNew">) => `digest__mark digest__mark--${what}${isNew ? " digest__mark--both" : ""}`;
 
 /**
  * A thread or a work as a long bar beside it, from its beginning to its end,
@@ -109,7 +111,7 @@ export function Digest({ whole, ...all }: Props & { /** What scrolls. */ whole: 
       const [yours, isNew] = [beyond[i]!.find((row) => "at" in row && row.waits === "yours"), beyond[i]!.find((row) => "at" in row && row.isNew)] as (Place | undefined)[];
       end.hidden = !yours && !isNew;
       end.dataset.to = (yours ?? isNew)?.at;
-      end.className = `digest__end digest__piece--${yours ? "yours" : "new"}`;
+      end.className = `digest__end digest__mark digest__mark--${yours ? "yours" : "new"}`;
     });
   };
   /** Says which part of the whole the page of the digest shows. */
@@ -216,7 +218,7 @@ export function Digest({ whole, ...all }: Props & { /** What scrolls. */ whole: 
       >
         <span className="digest__long" style={{ height: rows.length * LENGTH }}>
           <span className="digest__whole" />
-          {piecesOf(rows, new Map([...steps].map(([id, { how }]) => [id, how]))).map(({ from, lines, what, isNew }) => <span key={`${what}${from}`} className={`digest__piece digest__piece--${what}${isNew ? " digest__piece--both" : ""}`} style={{ top: from * LENGTH, height: lines * LENGTH }} />)}
+          {piecesOf(rows, new Map([...steps].map(([id, { how }]) => [id, how]))).map(({ from, lines, what, isNew }) => <span key={`${what}${from}`} className={classOf({ what, isNew })} style={{ top: from * LENGTH, height: lines * LENGTH }} />)}
           <span className="digest__sight" />
           {isOpen && <span className="digest__window" />}
         </span>
@@ -240,14 +242,14 @@ export function Digest({ whole, ...all }: Props & { /** What scrolls. */ whole: 
 }
 
 /** One thing in one line: a sign where one may look for it, its first words, and who said it when. */
-const Line = memo(function Line({ at, depth, waits, isNew, post, step, how, title, me }: Place & { post?: Post; step?: Step; how?: How; title: string; me: Props["me"] }) {
-  const words = step?.title ?? (post ? beginning(post.text) : title);
+const Line = memo(function Line({ at, depth, waits, isNew, post, step, how, title, me }: Place & { post?: Shown; step?: Step; how?: How; title: string; me: Props["me"] }) {
   const waiting = post && waits === "others" ? awaited(post) : [];
+  const [mark] = piecesOf([{ at, depth, waits, isNew }], new Map(how && [[at, how]])).slice(-1);
   return (
     <li className={`digest__row${waits === "yours" ? " digest__row--yours" : ""}${how === "done" || how === "off" ? " digest__row--over" : ""}${depth ? "" : " digest__row--top"}`}>
       <button type="button" data-at={at} style={{ "--depth": Math.min(depth, 4) } as CSSProperties}>
-        <span className={`digest__sign${waits ? ` digest__sign--${waits}${isNew ? " digest__sign--both" : ""}` : isNew ? " digest__sign--new" : ""}`}>{how && <Sign how={how} />}</span>
-        <span className="grows one-line">{typeof words === "string" ? <Words text={words} /> : words}</span>
+        <span className={mark ? classOf(mark) : "digest__mark"} role={how && "img"} aria-label={how} />
+        <span className="grows one-line"><Words text={step?.title ?? post?.opens ?? title} /></span>
         {post && <Quiet>{waiting.length ? `waits for ${waiting.map((who) => short(who, me)).join(", ")}` : <>{short(post.agent, me)} <Time at={post.at} on={day(post.at)} /></>}</Quiet>}
       </button>
     </li>

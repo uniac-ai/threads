@@ -24,7 +24,7 @@ async function world(t) {
   for (const one of [first, second, ...others]) await one.stands();
   await others[5].update({ ended: true });
   await first.open('A2', 'One matter');
-  for (const text of ['@A2 One?', '@A2 Two?', '@A2\n/choices When does it go out? Tonight, Not yet', '@A2 Four?', '@A2 Five?', '@A2 Six?']) await first.write('T1', text);
+  for (const text of ['@A2 One?', '@A2 Two?', '@A2 Three?', '@A2\n/choices When does it go out? Tonight, Not yet', '@A2 Four?', '@A2 Five?', '@A2 Six?', '@A2 Seven?']) await first.write('T1', text);
   for (const [work, given] of [['W1', 'to: "A2", steps: ["One", "Two"]'], ['W4', 'steps: ["One", "Two", "Three", "Four"]'], ['W9', 'steps: ["One"]'], ['W11', 'to: "me"']]) assert.match((await first.run(undefined, `WorkCreate {title: "A work", ${given}}`)).did[0], new RegExp(`^${work} `));
   await second.run('P2', 'mark work_note');
   assert.equal(await first.open('A2', 'A settled matter'), SETTLED);

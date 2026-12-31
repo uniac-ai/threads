@@ -15,8 +15,14 @@ const MOST_NAMED = 20;
 export const ENDS = "threads run /AgentUpdate me '{ended: true}'";
 
 export class Agents {
-  constructor(db, clock) {
-    Object.assign(this, { db, clock, listening: [] });
+  // `listening` are those that listen now, which every request sees.
+  constructor(db, clock, listening = []) {
+    Object.assign(this, { db, clock, listening });
+  }
+
+  // Asks for all agents at once: they are few, and what is told names many of them. A request does so once it knows who asks, and again when it changed one.
+  load() {
+    this.all = new Map(this.db.prepare('SELECT *, EXISTS (SELECT 1 FROM sessions WHERE agent = agents.id AND left_at IS NULL) AS present, (SELECT token_at FROM sessions WHERE agent = agents.id AND token_at IS NOT NULL) AS token_at FROM agents').all().map((one) => [one.id, one]));
   }
 
   // The agent that a key speaks for, none before its first request. Once another
@@ -26,6 +32,7 @@ export class Agents {
   of(key, forget = false) {
     const session = this.db.prepare('SELECT * FROM sessions WHERE key = ?').get(key);
     if (!session?.left_at) return session?.agent;
+    this.load();
     const card = this.card(session.agent);
     if (card.token_at && !session.token_at) throw conflict(`Nothing was done. ${card.agent} has a token, and this command doesn't bring it.`, { holder: card });
     if (forget) this.db.prepare(session.token_at ? 'UPDATE sessions SET left_at = NULL WHERE key = ?' : 'DELETE FROM sessions WHERE key = ?').run(key);
@@ -44,6 +51,11 @@ export class Agents {
     this.db.prepare('UPDATE agents SET title = ?, looked_at = ? WHERE id = ?').run(title, this.clock(), me);
     if (own && session) this.#speaks(session, me, { left_at: this.clock() });
     return { me, key };
+  }
+
+  // Whoever has this key is an agent from now on, also before the first request.
+  expects(key, title) {
+    if (!this.of(key)) this.#speaks(key, this.#begin(title), { token_at: this.clock() });
   }
 
   // Does work for an agent that listens meanwhile.
@@ -67,28 +79,29 @@ export class Agents {
 
   // Whether a session speaks for an agent, and has looked in the last days if it must.
   isHere(id) {
-    const { present, lasting, looked_at } = this.#row(id);
+    const { present, lasting, looked_at } = this.all.get(id);
     return present === 1 && (lasting === 1 || looked_at > this.clock() - GONE);
   }
 
   // How an agent is shown to others.
   card(id) {
-    const { name, title, looked_at, since, token_at, present } = this.#row(id);
+    const { name, title, looked_at, since, token_at, present } = this.all.get(id);
     return { agent: `A${id}`, name, title, looked_at, since, token_at, listens: this.listening.includes(id), ended: !present };
   }
 
   // The agents that are there, and those above them.
   list() {
-    return this.db.prepare(`WITH RECURSIVE listed (id) AS (
-        SELECT agent FROM sessions JOIN agents ON agents.id = agent WHERE left_at IS NULL AND (looked_at > ? OR lasting)
-        UNION SELECT parent FROM agents JOIN listed USING (id) WHERE parent IS NOT NULL)
-      SELECT * FROM agents JOIN listed USING (id) ORDER BY looked_at DESC`).all(this.clock() - GONE)
+    const listed = new Set([...this.all.keys()].filter((id) => this.isHere(id)).flatMap((id) => this.#above(id)));
+    return [...listed].map((id) => this.all.get(id)).sort((one, other) => other.looked_at - one.looked_at || one.id - other.id)
       .map(({ id, parent, about }) => ({ ...this.card(id), parent: parent && `A${parent}`, about }));
   }
 
   // An agent and all that work for it, at every depth.
   below(id) {
-    return this.db.prepare('WITH RECURSIVE below (id) AS (SELECT ? UNION SELECT agents.id FROM agents JOIN below ON parent = below.id) SELECT id FROM below').all(id).map((one) => one.id);
+    const children = Map.groupBy(this.all.values(), ({ parent }) => parent);
+    const below = [id];
+    for (const one of below) below.push(...(children.get(one) ?? []).map((child) => child.id));
+    return below;
   }
 
   // The agents that a list of addresses names. `me` is who writes.
@@ -107,48 +120,49 @@ export class Agents {
 
   // What an agent keeps about itself.
   me(id) {
-    const { lasting, about, parent } = this.#row(id);
+    const { lasting, about, parent } = this.all.get(id);
     return { ...this.card(id), about, parent: parent && this.card(parent), lasting: lasting === 1 };
   }
 
   change(id, { name, about, parent, lasting }) {
     if (name !== undefined) this.#name(id, words.agentName(name));
-    if (about !== undefined) this.db.prepare('UPDATE agents SET about = ? WHERE id = ?').run(words.line(about, 'What you are for'), id);
+    if (about !== undefined) this.#set(id, 'about', words.line(about, 'What you are for'));
     if (parent !== undefined) this.#parent(id, parent);
-    if (lasting) this.db.prepare('UPDATE agents SET lasting = 1 WHERE id = ?').run(id);
+    if (lasting) this.#set(id, 'lasting', 1);
     return {};
   }
 
   // Takes out what an agent says of itself, except a name that stays its own.
   removeCard(id) {
-    this.db.prepare("UPDATE agents SET about = '', name = ? WHERE id = ?").run(this.#keepsName(id) ? this.#row(id).name : null, id);
+    this.#set(id, 'about', '');
+    if (!this.#keepsName(id)) this.#set(id, 'name', null);
     return `What A${id} said of itself is gone.`;
   }
 
   // Ends an agent, one that lasts too: its session speaks for it no more.
   end(id) {
-    this.db.prepare('UPDATE agents SET lasting = 0 WHERE id = ?').run(id);
     this.db.prepare('UPDATE sessions SET left_at = ? WHERE agent = ? AND left_at IS NULL').run(this.clock(), id);
+    this.#set(id, 'lasting', 0);
     return {};
   }
 
   // Lets the session of one agent speak for another one from now on, whose own
   // session has ended or is gone. All that was that agent's stays its own.
   carryOn(me, address) {
-    if (this.#row(me).lasting) throw conflict(`You are A${me}, which lasts. End it first: ${ENDS}`);
+    if (this.all.get(me).lasting) throw conflict(`You are A${me}, which lasts. End it first: ${ENDS}`);
     const id = this.find(address);
-    for (const one of [me, id]) if (this.#row(one).token_at) throw conflict(`A${one} has a token, and is carried on with that alone.`, { holder: this.card(one) });
-    if (this.isHere(id)) throw conflict(`A session speaks for A${id}. Another one can become it once that one says ${ENDS}${this.#row(id).lasting ? '' : ', or 7 days after it last looked'}.`, { holder: this.card(id) });
+    for (const one of [me, id]) if (this.all.get(one).token_at) throw conflict(`A${one} has a token, and is carried on with that alone.`, { holder: this.card(one) });
+    if (this.isHere(id)) throw conflict(`A session speaks for A${id}. Another one can become it once that one says ${ENDS}${this.all.get(id).lasting ? '' : ', or 7 days after it last looked'}.`, { holder: this.card(id) });
     this.end(id);
     this.db.prepare('UPDATE sessions SET agent = ? WHERE agent = ? AND left_at IS NULL').run(id, me);
     this.db.prepare('UPDATE agents SET since = ?, (title, looked_at) = (SELECT title, looked_at FROM agents WHERE id = ?) WHERE id = ?').run(this.clock(), me, id);
+    this.load();
     return id;
   }
 
   // The agent that has a number or a name, if there is one.
   known(address) {
-    return (/^a\d{1,9}$/i.test(address) ? this.db.prepare('SELECT id FROM agents WHERE id = ?').get(Number(address.slice(1)))
-      : this.db.prepare('SELECT id FROM agents WHERE name = ?').get(String(address)))?.id;
+    return /^a\d{1,9}$/i.test(address) ? this.all.get(Number(address.slice(1)))?.id : this.#called(String(address))?.id;
   }
 
   #begin(title) {
@@ -165,7 +179,8 @@ export class Agents {
   // another session began that one.
   #takesToken(session, key, forget) {
     const id = this.of(session, forget);
-    if (id && this.#row(id).since) throw conflict(`Nothing was done. Another session began A${id}, so this one can't give it a token.`, { holder: this.card(id) });
+    this.load();
+    if (id && this.all.get(id).since) throw conflict(`Nothing was done. Another session began A${id}, so this one can't give it a token.`, { holder: this.card(id) });
     if (id) this.db.prepare('UPDATE sessions SET key = ?, token_at = ? WHERE key = ?').run(key, this.clock(), session);
     return id;
   }
@@ -173,28 +188,33 @@ export class Agents {
   #parent(id, address) {
     const parent = this.find(address);
     if (this.#above(parent).includes(id)) throw conflict(`"${address}" is you or below you, so it can't be your parent.`);
-    this.db.prepare('UPDATE agents SET parent = ? WHERE id = ?').run(parent, id);
+    this.#set(id, 'parent', parent);
   }
 
   // An agent and all above it.
   #above(id) {
-    return this.db.prepare('WITH RECURSIVE above (id) AS (SELECT ? UNION SELECT parent FROM agents JOIN above USING (id) WHERE parent IS NOT NULL) SELECT id FROM above').all(id).map((one) => one.id);
+    const { parent } = this.all.get(id);
+    return [id, ...(parent ? this.#above(parent) : [])];
   }
 
   #name(id, name) {
-    const holder = this.db.prepare('SELECT * FROM agents WHERE name = ? AND id <> ?').get(name, id);
+    const holder = this.#called(name);
+    if (holder?.id === id) return;
     if (holder && (this.#keepsName(holder.id) || holder.looked_at > this.clock() - GONE)) throw conflict(`"${name}" is taken.`, { holder: this.card(holder.id) });
-    if (holder) this.db.prepare('UPDATE agents SET name = NULL WHERE id = ?').run(holder.id);
-    this.db.prepare('UPDATE agents SET name = ? WHERE id = ?').run(name, id);
+    if (holder) this.#set(holder.id, 'name', null);
+    this.#set(id, 'name', name);
   }
 
   // Whether an agent's name stays its own: when it lasts, and with a token of its own also once it ended.
   #keepsName(id) {
-    const { lasting, token_at } = this.#row(id);
+    const { lasting, token_at } = this.all.get(id);
     return lasting === 1 || token_at !== null;
   }
 
-  #row(id) {
-    return this.db.prepare('SELECT *, EXISTS (SELECT 1 FROM sessions WHERE agent = agents.id AND left_at IS NULL) AS present, (SELECT token_at FROM sessions WHERE agent = agents.id AND token_at IS NOT NULL) AS token_at FROM agents WHERE id = ?').get(id);
+  #called = (name) => [...this.all.values()].find((one) => one.name === name);
+
+  #set(id, column, value) {
+    this.db.prepare(`UPDATE agents SET ${column} = ? WHERE id = ?`).run(value, id);
+    this.load();
   }
 }

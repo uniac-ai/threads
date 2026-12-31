@@ -15,26 +15,26 @@ const named = ({ lists }) => Object.fromEntries(lists.map((list) => [list.name, 
 test('each object says how it stands, and has its own lists', async (t) => {
   const { agents: [ada, ben, cy], read } = await three(t);
   await ada.open('A2', 'Tax');
-  assert.equal(await ada.post('T1', '@A2 # May it go live?\nIt adds two columns.\n/choices Yes, Not yet'), 'P3');
+  assert.equal(await ada.post('T1', '@A2 # May it go live?\nIt adds two columns.\n/choices Yes, Not yet'), 'P2');
   await ada.run(undefined, 'WorkCreate {title: "The tax is live", steps: ["Read", "Live"], followers: "A3"}');
   await ada.write('W2', '@A2 Is it right?');
-  await ben.write('P3', '/choose Yes\n/fyi W1 can go on.');
-  await ada.run(undefined, '/WorkUpdate W3 {blockedBy: "W2, P8"}');
+  await ben.write('P2', '/choose Yes\n/fyi W1 can go on.');
+  await ada.run(undefined, '/WorkUpdate W3 {blockedBy: "W2, P3"}');
   await ada.speak('PUT', '/v1/turns/dev%2Fshop', { what: 'Look', minutes: 5 });
 
   assert.deepEqual(named(await read(ada, 'everybody')), { works: ['W1'], threads: ['T1'], turns: ['dev/shop'], agents: ['A1', 'A2', 'A3'] });
-  assert.deepEqual(named(await read(ben, 'me')), { unanswered: ['P8'], notifications: ['T1'], works: [], asked: [], recent: ['T1'], turns: [], children: [] });
+  assert.deepEqual(named(await read(ben, 'me')), { unanswered: ['P3'], notifications: ['T1'], works: [], asked: [], recent: ['T1'], turns: [], children: [] });
   // Its own works stand under these, and not once more among all that it is part of.
   assert.deepEqual([(({ works, recent }) => [works, recent])(named(await read(ben, 'A1'))), named(await read(ben, 'A1.recent')).recent], [[['W1'], ['T1']], ['W1', 'T1']]);
   // Those that it follows stand below its own where one asks for its works alone.
   await cy.run(undefined, 'WorkCreate {title: "The tax is in the letters", followers: "A2"}');
   assert.deepEqual([named(await read(cy, 'me')).works, named(await read(cy, 'me.works')).works, named(await read(cy, 'A2.works')).works, named(await read(cy, 'A2')).works], [['W4'], ['W4', 'W1'], ['W4'], []]);
   await cy.run(undefined, '/close --off W4 Not needed');
-  assert.deepEqual(named(await read(ben, 'T1')), { unanswered: [], posts: ['P3'], works: ['W1'], members: ['A2', 'A1'] });
-  assert.deepEqual(named(await read(ada, 'T1')).posts, ['P9'], 'it goes on at the reply that is new');
-  assert.deepEqual(named(await read(ben, 'W1')), { steps: ['W2', 'W3'], blockedBy: [], posts: ['P8'], followers: ['A1', 'A3'] });
-  assert.deepEqual(named(await read(ben, 'W3')), { steps: [], blockedBy: ['W2', 'P8'], posts: [], followers: ['A1', 'A3'] });
-  assert.deepEqual(named(await read(ben, 'P3')), { replies: ['P9'], works: [] });
+  assert.deepEqual(named(await read(ben, 'T1')), { unanswered: [], posts: ['P2'], works: ['W1'], members: ['A2', 'A1'] });
+  assert.deepEqual(named(await read(ada, 'T1')).posts, ['P4'], 'it goes on at the reply that is new');
+  assert.deepEqual(named(await read(ben, 'W1')), { steps: ['W2', 'W3'], blockedBy: [], posts: ['P3'], followers: ['A1', 'A3'] });
+  assert.deepEqual(named(await read(ben, 'W3')), { steps: [], blockedBy: ['W2', 'P3'], posts: [], followers: ['A1', 'A3'] });
+  assert.deepEqual(named(await read(ben, 'P2')), { replies: ['P4'], works: [] });
   assert.deepEqual((await read(ben, 'C1')).lists[0].items.map(({ words, by }) => [words, by.map(name)]), [['Yes', ['A2']], ['Not yet', []]]);
   assert.deepEqual([(await read(ben, 'dev/shop')).card.turns.map(name), (await read(ben, 'dev')).card.turns.map(name), (await read(ben, 'prod/shop')).card.turns], [['dev/shop'], ['dev/shop'], []]);
 
@@ -42,8 +42,8 @@ test('each object says how it stands, and has its own lists', async (t) => {
   assert.deepEqual(named(await read(ben, 'w1.STEPS')), named(await read(ben, 'W1.steps')));
   assert.equal((await read(ada, 'A1')).card.agent, (await read(ada, 'me')).card.agent);
   // A post is there with what it answers, whole as long as that is short enough together, and the nearest first.
-  assert.deepEqual((await read(cy, 'P9')).card.above.map(({ id, opens }) => [id, opens]), [['T1', undefined], ['P3', 'May it go live?']]);
-  assert.equal((await read(cy, 'P3')).card.text, '@A2\n\nIt adds two columns.');
+  assert.deepEqual((await read(cy, 'P4')).card.above.map(({ id, opens }) => [id, opens]), [['T1', undefined], ['P2', 'May it go live?']]);
+  assert.equal((await read(cy, 'P2')).card.text, '@A2\n\nIt adds two columns.');
   // Whoever describes a thread stands in front of what they say there, whoever opened it, and so does who calls a work off.
   const opened = (await read(ben, 'T1')).card.said;
   await ben.read('T1');
@@ -54,20 +54,20 @@ test('each object says how it stands, and has its own lists', async (t) => {
   await ada.speak('PUT', '/v1/turns/prod%2Fshop.example', { what: 'Look', minutes: 5 });
   assert.deepEqual([(await read(ben, 'prod/shop.example')).card.turns.map(name), (await read(ben, 'prod/shop.example.queue')).lists.map(name), (await read(ben, 'prod.queue')).lists.map(name)], [['prod/shop.example'], ['queue'], ['queue']]);
   const whole = async (post) => (await read(cy, post)).card.above.filter(({ kind }) => kind === 'post').map(({ id, isWhole }) => [id, !!isWhole]);
-  assert.deepEqual(await whole('P9'), [['P3', true]]);
-  const long = await ada.write('P9', `# Long\n${'x'.repeat(3990)}`);
+  assert.deepEqual(await whole('P4'), [['P2', true]]);
+  const long = await ada.write('P4', `# Long\n${'x'.repeat(3990)}`);
   const last = await ben.write(long.post, 'Well.');
-  assert.deepEqual(await whole(last.post), [['P3', false], ['P9', false], [long.post, true]]);
+  assert.deepEqual(await whole(last.post), [['P2', false], ['P4', false], [long.post, true]]);
 });
 
 test('posts are found by their words, everywhere or in one place, by the passage with the first of them', async (t) => {
   const { agents: [ada, ben, cy] } = await three(t);
   const thread = await ada.open('A2', 'Size');
-  const long = await ada.post(thread, `# How large is it?\n${'It fills the window. '.repeat(20)}Its **zoom** of 90%\nis right for most, ${'and so on. '.repeat(20)}`);
+  const long = await ada.post(thread, `/fyi\n# How large is it?\n${'It fills the window. '.repeat(20)}Its **zoom** of 90%\nis right for most, ${'and so on. '.repeat(20)}`);
   const reply = await ben.post(long, '/fyi Zoom is no way, 90% of the size is.');
   await ada.run(undefined, 'WorkCreate {title: "It is smaller", steps: ["Zoom is out"]}');
   const step = await ben.write('W2', 'No zoom any more.');
-  const gone = await cy.post(thread, 'My zoom is a secret.');
+  const gone = await cy.post(thread, '/fyi My zoom is a secret.');
   await cy.run(gone, 'remove It says too much');
   const found = async (query, one = cy) => (await one.speak('GET', `/v1/objects?${query}`)).lists.filter((list) => list.name === 'posts').flatMap((list) => [list.count, ...list.items.map((item) => [item.id, item.in, item.opens])]);
   const passages = { [long]: '… It fills the window. Its zoom of 90% is right for most, and so on. and so on. and so on. and so on. …', [reply]: 'Zoom is no way, 90% of the size is.', [step.post]: 'No zoom any more.' };
@@ -86,9 +86,6 @@ test('posts are found by their words, everywhere or in one place, by the passage
   for (let i = 0; i < 12; i += 1) await ben.write('W2', `Try ${i}`);
   const { items, count } = (await cy.speak('GET', '/v1/objects?text=try')).lists.find((list) => list.name === 'posts');
   assert.deepEqual([count, items.length, items[0].opens], [12, 10, 'Try 11']);
-  // The page asks for them alone, and has none before somebody said what is sought.
-  assert.equal((await cy.speak('GET', '/v1/posts?text=try')).count, 12);
-  assert.deepEqual([(await cy.speak('GET', '/v1/posts?text=')).items, (await cy.speak('GET', '/v1/posts?text=try&ref=env%3Adev')).items], [[], []]);
 });
 
 test('a thread and a work say how many posts are there at any depth, which wait for whoever reads, and which are new', async (t) => {
@@ -99,13 +96,13 @@ test('a thread and a work say how many posts are there at any depth, which wait 
   const reply = await ada.post(first, '/fyi @A2 A cent more.');
   const other = await ada.post(first, 'Or less.');
   const ask = await ada.post(thread, '@A2 May it?');
-  assert.deepEqual(await stands(cy, thread), [5, [], ['P2', first, ask], true]);
+  assert.deepEqual(await stands(cy, thread), [5, [], ['P1', first, ask], true]);
   assert.deepEqual(await stands(ada, thread), [5, [], [], false]);
-  assert.deepEqual(await stands(ben, thread), [5, [ask], ['P2', first, reply], true]);
+  assert.deepEqual(await stands(ben, thread), [5, [ask], ['P1', first, reply], true]);
   // Nobody opens each reply, so one that wasn't told to somebody is never named as new.
   await ben.read(thread);
   assert.deepEqual(await stands(ben, thread), [5, [ask], [reply], false]);
-  await ben.read(`${thread}:${reply}`);
+  await ben.read(reply);
   assert.deepEqual(await stands(ben, thread), [5, [ask], [], false], `${other} was told to nobody`);
   await ada.run(undefined, 'WorkCreate {title: "The tax is live", steps: ["Read", "Live"], followers: "A2"}');
   const { post } = await ada.write('W2', 'It is read.');
@@ -120,7 +117,7 @@ test('what is told to one agent alone no other one reads', async (t) => {
   await ada.write('T1', '@A2 Is it right?');
   await assert.rejects(read(cy, 'A2.notifications'), refusedWith(2, /^What is new to A2 is told to that agent alone\.$/));
   const seen = await read(cy, 'A2');
-  assert.deepEqual(named(seen), { unanswered: ['P3'], works: [], asked: [], recent: ['T1'], turns: [], children: [] });
+  assert.deepEqual(named(seen), { unanswered: ['P2'], works: [], asked: [], recent: ['T1'], turns: [], children: [] });
   assert.deepEqual(seen.lists.find((list) => list.name === 'recent').items.map(({ new: count, waiting }) => [count, waiting]), [[undefined, undefined]]);
   await ben.run('T1', 'pin');
   assert.ok(!JSON.stringify(await read(cy, 'A2')).includes('pinned'));
@@ -136,11 +133,11 @@ test('a list shows as much as one asks for, and where the rest begins', async (t
   assert.deepEqual(cut(await read(ben, 'W1.steps:W12')), ['W12', 'W15', 14, undefined, undefined, undefined]);
   assert.deepEqual(cut(await read(ben, 'W1.steps', '?max=3')), ['W2', 'W4', 14, 11, 'W5', undefined]);
   assert.deepEqual(cut(await read(ben, 'W1.steps', '?all')), ['W2', 'W15', 14, undefined, undefined, undefined]);
-  assert.deepEqual(cut(await read(ben, 'T1.posts')), ['P17', 'P26', 13, 3, 'P27', undefined]);
-  assert.deepEqual(cut(await read(ben, 'T1.posts:latest-2')), ['P28', 'P29', 13, undefined, undefined, 11]);
+  assert.deepEqual(cut(await read(ben, 'T1.posts')), ['P1', 'P10', 13, 3, 'P11', undefined]);
+  assert.deepEqual(cut(await read(ben, 'T1.posts:latest-2')), ['P12', 'P13', 13, undefined, undefined, 11]);
 
   // From a reply on, it stands there itself, though it would be left out as one that isn't new.
-  const reply = await ben.post('P20', 'So it is.');
+  const reply = await ben.post('P4', 'So it is.');
   await read(ben, `T1.posts:${reply}`);
   assert.equal(name((await read(ben, `T1.posts:${reply}`)).lists[0].items[0]), reply);
 
@@ -160,16 +157,16 @@ test('a post that was read alone is read, and those before it stay new', async (
   for (const text of ['One', 'Two', 'Three']) await ada.post('T1', text);
   const kept = () => { const db = new DatabaseSync(service.file, { readOnly: true }); try { return db.prepare('SELECT count(*) AS n FROM seen').get().n; } finally { db.close(); } };
   const news = async () => (await read(ben, 'T1.posts')).lists[0].items.filter((one) => one.isNew).map(name);
-  assert.deepEqual(await news(), ['P2', 'P3', 'P4', 'P5']);
-  await ben.speak('POST', '/v1/read', { posts: ['P4'], places: [] });
-  assert.deepEqual(await news(), ['P2', 'P3', 'P5']);
+  assert.deepEqual(await news(), ['P1', 'P2', 'P3', 'P4']);
+  await ben.speak('POST', '/v1/read', { posts: ['P3'], places: [] });
+  assert.deepEqual(await news(), ['P1', 'P2', 'P4']);
   assert.equal((await ben.write('T1', 'Four')).did[0], '3 posts under T1 are new to you: threads read T1.posts');
   // It holds over a restart, and nothing of it is kept once all before it is read.
   await service.stop();
   await service.start();
-  assert.deepEqual(await news(), ['P2', 'P3', 'P5']);
-  await ben.speak('POST', '/v1/read', { posts: ['P2', 'P3'], places: [] });
-  assert.deepEqual([await news(), kept()], [['P5'], 0]);
+  assert.deepEqual(await news(), ['P1', 'P2', 'P4']);
+  await ben.speak('POST', '/v1/read', { posts: ['P1', 'P2'], places: [] });
+  assert.deepEqual([await news(), kept()], [['P4'], 0]);
 });
 
 test('an agent shows those that work for it, each with its open works, and what each post blocks', async (t) => {
@@ -185,7 +182,7 @@ test('an agent shows those that work for it, each with its open works, and what 
   const own = await begin(cleo, { title: 'Limits on dev', blockedBy: question });
   const later = await begin(ben, { title: 'Limits for all', steps: ['It is on dev'], blockedBy: own });
   const [beside, other] = [await begin(ben, { title: 'The guide', steps: [['It is written', 'It is read']] }), await cleo.post(thread, '@A1 And this?')];
-  const [, isRead] = (await ada.speak('GET', `/v1/works/${beside}`)).steps;
+  const [, isRead] = (await ada.speak('GET', `/v1/objects/${beside}`).then(({ card }) => card)).steps;
   await ben.run(undefined, `/WorkUpdate ${isRead.id} {blockedBy: "${asked}"}`);
 
   // Those at rest come last, and who has more to do first. One that can go on in part isn't held back.

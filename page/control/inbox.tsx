@@ -42,7 +42,7 @@ export const InboxElement = defineElement<{
   begin: ReactNode;
 }, "threads/Inbox">("threads/Inbox");
 
-const NOTHING: Inbox = { waiting: [], updates: [], awaited: [] };
+const NOTHING: Inbox = { waiting: [], updates: [], awaited: [], recent: [] };
 /** What stands in each part. */
 const partsOf = ({ waiting, updates, awaited }: Inbox) => ({ waits: waiting, told: updates.filter(({ told }) => told), updates: updates.filter(({ told }) => !told), asked: awaited });
 

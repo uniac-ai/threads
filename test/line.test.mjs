@@ -10,7 +10,7 @@ const of = (at) => list.filter((action) => (at === 'nothing' ? [at] : ['place', 
 test('actions are read as they were written, with the words beside them', () => {
   for (const [at, acts, text] of [
     ['post', [['choices', { '--several': true, choices: ['Tonight', 'Tomorrow at 9:00', 'Not yet'] }], ['ack', {}]], 'When?\n\n--several is no option here'],
-    ['post', [['close', {}], ['open', {}]], '  - indented\n    - words'], ['post', [['ack', {}]], ''],
+    ['post', [['close', {}], ['fyi', {}]], '  - indented\n    - words'], ['post', [['ack', {}]], ''],
     ['nothing', [['open', { '--to': ['A2'], '--ref': ['env:dev', 'part:web'], title: 'A title, with -- in it', description: '> /close is a text here' }]], ''],
     ['thread', [['describe', { title: 'A title', description: 'Text' }]], ''], ['thread', [['describe', { description: 'Text' }]], ''], ['thread', [['close', { '--all': true, outcome: 'It is settled' }]], ''],
   ]) {
@@ -52,7 +52,7 @@ test('an option stands before the words of a line or behind them, and never beco
 
 test('an action stands anywhere at the beginning of a line in one\'s own words, and leaves the rest of the text as it is', () => {
   for (const [text, names, rest] of [
-    ['One.\n/ack\nTwo.', ['ack'], 'One.\nTwo.'], ['/open One?\n\n/choices a, b\nTwo.', ['open', 'choices'], 'One?\n\nTwo.'], ['\n\n/ack\n\n', ['ack'], ''],
+    ['One.\n/ack\nTwo.', ['ack'], 'One.\nTwo.'], ['/ack One?\n\n/choices a, b\nTwo.', ['ack', 'choices'], 'One?\n\nTwo.'], ['\n\n/ack\n\n', ['ack'], ''],
     [' /ack', [], ' /ack'], ['> /ack', [], '> /ack'], ['> a\n/ack', [], '> a\n/ack'], ['> a\n\n/ack', ['ack'], '> a'], ['```\n/ack\n```', [], '```\n/ack\n```'], ['\\/ack', [], '\\/ack'], ['a\n    /ack', [], 'a\n    /ack'], ['/etc/hosts', [], '/etc/hosts'], ['/ack`', [], '/ack`'], ['/ack`now`', [], '/ack`now`'], ['/ack `now`', ['ack'], '`now`'],
   ]) {
     const { acts, text: said } = line.read(of('post'), text);

@@ -65,12 +65,12 @@ test('what is no option there is refused, and says what there is', async (t) => 
   const two = await ada.post(thread, '@A2 Both.\n/choices First? a, b\n/choices Second? c, d');
   const none = await ada.post(thread, '@A2 Nothing to choose.');
   for (const [at, action, why] of [
-    ['C1', 'choose c', /^C1 doesn't offer "c", but a \| b\. Words of your own go in a reply, on a line below: threads write P3 "…"$/], ['C1', 'choose a, b', /^C1 takes one of them: a \| b$/], ['C1', 'choose', /lacks its choice\. It is written: threads run \/choose C1 <one>/],
-    [two, 'choose a', /^P5 asks more than one thing, so say at which you choose: C2, C3$/], [none, 'choose a', /^P8 offers nothing to choose from\.$/], [thread, 'choose a', /^T1 is a thread, and \/choose is for a question\.$/], ['P4', 'choose a', /^There is no thread, post or work "P4"/], ['C9', 'choose a', /^There is no .*"C9"/],
+    ['C1', 'choose c', /^C1 doesn't offer "c", but a \| b\. Words of your own go in a reply, on a line below: threads write P2 "…"$/], ['C1', 'choose a, b', /^C1 takes one of them: a \| b$/], ['C1', 'choose', /lacks its choice\. It is written: threads run \/choose C1 <one>/],
+    [two, 'choose a', /^P3 asks more than one thing, so say at which you choose: C2, C3$/], [none, 'choose a', /^P4 offers nothing to choose from\.$/], [thread, 'choose a', /^T1 is a thread, and \/choose is for a question\.$/], ['P9', 'choose a', /^There is no thread, post or work "P9"/], ['C9', 'choose a', /^There is no .*"C9"/],
   ]) await assert.rejects(ben.run(at, action), refusedWith(2, why), action);
   await assert.rejects(ben.write(two, '/choose C2 a\n/choose C3 e\nSo.'), refusedWith(2, /^C3 doesn't offer "e"/));
   // A question goes with its post alone, and one post asks ten things at most.
-  await assert.rejects(ada.run('C1', 'remove Not for here'), refusedWith(2, /^C1 stands in P3, which goes as a whole: threads run \/remove P3 <why>\. To call off the question alone: threads run \/close C1$/));
+  await assert.rejects(ada.run('C1', 'remove Not for here'), refusedWith(2, /^C1 stands in P2, which goes as a whole: threads run \/remove P2 <why>\. To call off the question alone: threads run \/close C1$/));
   await assert.rejects(ada.write(thread, `Many.${'\n/choices a, b'.repeat(11)}`), refusedWith(2, /^A post asks 10 things at most\./));
   // All of it or nothing.
   assert.deepEqual([(await ada.show(two)).post.questions.map(names), (await ada.show(two)).posts.length, names((await ada.show(one)).post.questions[0])], [[[['a'], ['b']], [['c'], ['d']]], 0, [['a'], ['b']]]);
@@ -127,7 +127,7 @@ test('the command shows a question with its number, its options as words of anot
   await cleo('read', 'everybody.turns');
   await ada.given('@A2 @A3 Two things.\n/choices When may it go? Tonight, Not yet (A3 with its token)\n/choices --several Which parts? the page, the skill\n', 'write', 'T1');
   const read = async (one, ...which) => (await one('read', ...which)).out.replace(/\d\d:\d\d UTC/g, '00:00 UTC');
-  assert.ok((await read(ben, 'P3')).includes(`
+  assert.ok((await read(ben, 'P2')).includes(`
 > @A2 @A3 Two things.
 C1, you choose one with threads run /choose C1 <one>
 > When may it go?
@@ -137,14 +137,14 @@ C2, you choose one or several with threads run /choose C2 <one>, <another>
 > the page | the skill
 `));
   assert.equal((await ben('run', '/choose', 'C1', 'Tonight')).code, 0);
-  assert.equal((await cleo('write', 'P3', '/choose C1 Tonight\n/choose C2 the page, the skill\nBoth.')).code, 0);
+  assert.equal((await cleo('write', 'P2', '/choose C1 Tonight\n/choose C2 the page, the skill\nBoth.')).code, 0);
   // A line says it in short, and the reply itself whole. Only in front of the words stands who chose, with a token or without one.
-  assert.match(await read(ada, 'me'), /\n {2}N\d, P3 in T1, A2 chose, 00:00 UTC: Tonight\. “Two things\.”\n/);
-  assert.match(await read(ada, 'T1.posts:latest-1'), /\n {2}P3, A1, .*\n/);
-  assert.match(await read(ada, 'P3'), /\nC1, choose .*\n> When may it go\?\n> Tonight \| Not yet \(A3 with its token\)\n {2}A2 at 00:00 UTC and A3 with its token at 00:00 UTC chose: Tonight\nC2, choose [^]*\n {2}P6, A3 with its token, 00:00 UTC, chooses at C1 and C2, acks it, waits for A1: Tonight; the page, the skill\. Both\.\n/);
-  assert.match(await read(ada, 'P6'), /\nP3, A1, .*\n> @A2 @A3 Two things\.\nC1, choose .*\n[^]*\n {2}P6, .*\n {2}> C1: Tonight\n {2}> C2: the page, the skill\n {2}> Both\.\n/);
-  assert.match(await read(ben, 'C1'), /\nP3, .*\n> @A2 @A3 Two things\.\nC2, you choose [^]*\n {2}C1, choose one with .*\n {2}> When may it go\?\nChoices:\n {2}A2 at 00:00 UTC and A3 with its token at 00:00 UTC chose: Tonight\n {2}nobody chose: Not yet \(A3 with its token\)\n/);
+  assert.match(await read(ada, 'me'), /\n {2}N\d, P2 in T1, A2 chose, 00:00 UTC: Tonight\. “Two things\.”\n/);
+  assert.match(await read(ada, 'T1.posts:latest-1'), /\n {2}P2, A1, .*\n/);
+  assert.match(await read(ada, 'P2'), /\nC1, choose .*\n> When may it go\?\n> Tonight \| Not yet \(A3 with its token\)\n {2}A2 at 00:00 UTC and A3 with its token at 00:00 UTC chose: Tonight\nC2, choose [^]*\n {2}P3, A3 with its token, 00:00 UTC, chooses at C1 and C2, acks it, waits for A1: Tonight; the page, the skill\. Both\.\n/);
+  assert.match(await read(ada, 'P3'), /\nP2, A1, .*\n> @A2 @A3 Two things\.\nC1, choose .*\n[^]*\n {2}P3, .*\n {2}> C1: Tonight\n {2}> C2: the page, the skill\n {2}> Both\.\n/);
+  assert.match(await read(ben, 'C1'), /\nP2, .*\n> @A2 @A3 Two things\.\nC2, you choose [^]*\n {2}C1, choose one with .*\n {2}> When may it go\?\nChoices:\n {2}A2 at 00:00 UTC and A3 with its token at 00:00 UTC chose: Tonight\n {2}nobody chose: Not yet \(A3 with its token\)\n/);
   // Once all have answered, it says no more how one answers.
   assert.equal((await ben('run', '/ack', 'C2')).code, 0);
-  assert.match(await read(ada, 'P3'), /\nC1\n> When may it go\?\n/);
+  assert.match(await read(ada, 'P2'), /\nC1\n> When may it go\?\n/);
 });

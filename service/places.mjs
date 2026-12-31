@@ -1,6 +1,7 @@
 // A place is what one can write at: a thread, a work, or a post. Here is who made it, who its
 // members are, who subscribed to it, and how far each has read what stands right under it.
 import { conflict, invalid, notFound } from './refusal.mjs';
+import * as words from './words.mjs';
 
 // How far somebody has read who has read nothing: below every number.
 export const NOTHING = -1e9;
@@ -15,6 +16,9 @@ export const MEMBERS = '(SELECT place, agent FROM standings WHERE member UNION A
 // What others call a place or a question: the letter of its kind, and its number among those.
 export const NAME = (id) => `(SELECT kind || number FROM places WHERE places.id = ${id})`;
 const KINDS = { T: 'thread', P: 'post', W: 'work' };
+// What the place :id stands right in.
+const ABOVE = (id) => `coalesce((SELECT under FROM posts WHERE posts.id = ${id}), (SELECT whole FROM works WHERE works.id = ${id}))`;
+const THESE = '(SELECT value FROM json_each(:these))';
 
 // Whether a post `p`, made as `w`, is new to :me: somebody else's, and no earlier description of a
 // thread, which holds for nobody any more. One that is told to :me by itself is read for itself, and every other one
@@ -25,9 +29,27 @@ export const UNREAD = `(w.maker <> :me AND coalesce((SELECT NOT read FROM notice
 // Whether a post `p` waits for :me.
 export const WAITS = 'EXISTS (SELECT 1 FROM waits WHERE post = p.id AND agent = :me AND ended_at IS NULL)';
 
+// Places with all that they stand in, as they are at one moment.
+class Paths {
+  constructor(rows) {
+    this.rows = new Map(rows.map((row) => [row.id, row]));
+  }
+
+  row = (id) => this.rows.get(id);
+  // A place and what it stands in, from there outwards.
+  up = (id) => (id ? [this.row(id), ...this.up(this.row(id).above)] : []);
+  isIn = (id, other) => this.up(id).some((one) => one.id === other);
+
+  // The thread or the work that a place is, or stands in at any depth. A work is closed once all that it is in has ended.
+  root(id) {
+    const [{ id: root, name, kind, title }, ...others] = this.up(id).filter((one) => one.kind !== 'P');
+    return { id: root, title, isClosed: !!(others.at(-1) ?? this.row(root)).isClosed, kind: KINDS[kind], toString: () => name };
+  }
+}
+
 export class Places {
   constructor(db, clock, agents) {
-    Object.assign(this, { db, clock, agents });
+    Object.assign(this, { db, clock, agents, names: new Map() });
   }
 
   // What a reference names: T1 a thread, P2 a post, W8 a work, A7 an agent, and N3 the place of a line in the inbox of `me`. C5 is
@@ -42,15 +64,44 @@ export class Places {
     if (!id) throw notFound(`There is no thread, post or work "${reference}". A thread is written T1, a post P2, a work W8.`);
     const name = this.nameOf(id);
     const { post } = (sort === 'C' && this.db.prepare('SELECT post FROM questions WHERE id = ?').get(id)) || {};
-    return post ? { id: post, kind: 'post', question: id, name, toString: () => `P${post}` } : { id, kind: KINDS[name[0]], name, toString: () => name };
+    const at = post ? this.nameOf(post) : name;
+    return { id: post ?? id, kind: KINDS[at[0]], ...(post && { question: id }), name, toString: () => at };
   }
 
-  // The place or the question that has a name, if there is one, and the name of one.
-  idOf = (name) => this.db.prepare('SELECT id FROM places WHERE kind = ? AND number = ?').get(name[0] ?? '', Number(name.slice(1)))?.id;
-  nameOf = (id) => this.db.prepare(`SELECT ${NAME(':id')} AS name`).get({ id }).name;
+  // The places and questions that have these names, by each name that has one.
+  idsOf = (names) => new Map(this.db.prepare(`SELECT value AS name, (SELECT id FROM places WHERE kind = substr(value, 1, 1) AND number = CAST(substr(value, 2) AS INTEGER)) AS id FROM json_each(?)`)
+    .all(JSON.stringify(names)).filter(({ id }) => id !== null).map(({ name, id }) => [name, id]));
+  idOf = (name) => this.idsOf([name]).get(name);
+
+  // What these are called, in their order. A name never changes, so each is asked for once.
+  namesOf(ids) {
+    const others = ids.filter((id) => !this.names.has(id));
+    if (others.length) for (const { id, name } of this.db.prepare('SELECT id, kind || number AS name FROM places WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(others))) this.names.set(id, name);
+    return ids.map((id) => this.names.get(id));
+  }
+
+  nameOf = (id) => this.namesOf([id])[0];
   kindOf = (id) => this.nameOf(id)[0];
-  // What the works are called that a work is in.
-  around = (name) => this.db.prepare(`SELECT ${NAME('whole')} AS name FROM within WHERE work = ?`).all(this.idOf(name)).map((one) => one.name);
+
+  // These places with all that they stand in, and what each is called, who made it and when.
+  paths(ids) {
+    const rows = this.db.prepare(`WITH RECURSIVE up (id, above) AS (SELECT value, ${ABOVE('value')} FROM json_each(?) UNION SELECT above, ${ABOVE('up.above')} FROM up WHERE above IS NOT NULL)
+      SELECT up.id, above, kind, kind || number AS name, maker, made_at, coalesce(t.title, w.title) AS title, coalesce(outcome, ended_at) IS NOT NULL AS isClosed FROM up JOIN places USING (id) LEFT JOIN threads t USING (id) LEFT JOIN works w USING (id)`).all(JSON.stringify(ids));
+    for (const { id, name } of rows) this.names.set(id, name);
+    return new Paths(rows);
+  }
+
+  // How threads and works are headed: what each is called, who made it and when, when somebody last wrote below it, how much there isn't finished, and how it ended.
+  heads(ids) {
+    return new Map(this.db.prepare(`WITH RECURSIVE below (root, id) AS (SELECT root, p.id FROM (SELECT value AS root, value AS place FROM json_each(:these) UNION ALL SELECT whole, work FROM within WHERE whole IN ${THESE}) JOIN posts p ON p.under = place UNION ALL SELECT root, p.id FROM below JOIN posts p ON p.under = below.id),
+        there AS (SELECT root, max(made_at) AS written_at, count(DISTINCT post) AS unfinished FROM below JOIN places USING (id) LEFT JOIN waits ON post = below.id AND ended_at IS NULL GROUP BY root)
+      SELECT o.id, o.kind || o.number AS name, o.maker, o.made_at, coalesce(t.title, w.title) AS title, coalesce(t.refs, '') AS refs, end.text, coalesce(e.made_at, w.ended_at) AS closed_at, written_at, unfinished
+        FROM places o LEFT JOIN threads t USING (id) LEFT JOIN works w USING (id) LEFT JOIN posts end ON end.id = outcome LEFT JOIN places e ON e.id = outcome LEFT JOIN there ON root = o.id WHERE o.id IN ${THESE}`).all({ these: JSON.stringify(ids) }).map((one) => [one.id, {
+      title: one.title, id: one.name, opened_at: one.made_at, opener: this.agents.card(one.maker), written_at: one.written_at ?? one.made_at, unfinished: one.unfinished ?? 0, closed_at: one.closed_at, ...(one.text && { outcome: words.beginning(one.text) }), references: one.refs.split(' ').filter(Boolean),
+    }]));
+  }
+
+  head = (id) => this.heads([id]).get(id);
   // Whether a place is another one, or stands in it at any depth.
   isIn = (id, other) => !!this.db.prepare(`${UP} SELECT 1 FROM up WHERE id = :other`).get({ id, other });
   // The outermost work around a place that an agent follows, where it is told of what goes on there.
@@ -63,14 +114,12 @@ export class Places {
     return one;
   }
 
-  // Gives what an agent makes its place in the row of all, and its number: a post's is that place, and any other's the next one of its kind that
-  // nothing has. What is deleted gives no number back.
+  // Gives what an agent makes its place in the row of all, and the next number of its kind. What is deleted gives no number back.
   number(kind, me) {
     const id = this.db.prepare('INSERT INTO places (kind, maker, made_at) VALUES (?, ?, ?)').run(kind, me, this.clock()).lastInsertRowid;
-    const { last } = kind === 'P' ? { last: id } : this.db.prepare(`UPDATE numbers SET last = (
-      WITH RECURSIVE next (n) AS (SELECT last + 1 UNION ALL SELECT n + 1 FROM next WHERE EXISTS (SELECT 1 FROM places WHERE kind = :kind AND number = n))
-      SELECT max(n) FROM next) WHERE kind = :kind RETURNING last`).get({ kind });
+    const { last } = this.db.prepare('UPDATE numbers SET last = last + 1 WHERE kind = ? RETURNING last').get(kind);
     this.db.prepare('UPDATE places SET number = ? WHERE id = ?').run(last, id);
+    this.names.set(id, `${kind}${last}`);
     return id;
   }
 
@@ -94,12 +143,14 @@ export class Places {
   }
 
   isMember = (agent, id) => !!this.db.prepare(`SELECT 1 FROM ${MEMBERS} WHERE place = ? AND agent = ?`).get(id, agent);
-  hasLeft = (agent, id) => this.db.prepare('SELECT member FROM standings WHERE place = ? AND agent = ?').get(id, agent)?.member === 0;
 
-  // The members of a place, first the one who asks.
-  members(id, me) {
-    return this.db.prepare(`SELECT DISTINCT agent FROM ${MEMBERS} WHERE place = ? ORDER BY agent <> ?, agent`).all(id, me).map(({ agent }) => this.agents.card(agent));
+  // The members of each of these places, first the one who asks.
+  membersOf(ids, me) {
+    const all = Map.groupBy(this.db.prepare(`SELECT DISTINCT place, agent FROM ${MEMBERS} WHERE place IN ${THESE} ORDER BY agent <> :me, agent`).all({ these: JSON.stringify(ids), me }), ({ place }) => place);
+    return (id) => (all.get(id) ?? []).map(({ agent }) => this.agents.card(agent));
   }
+
+  members = (id, me) => this.membersOf([id], me)(id);
 
   // Whoever leaves needs nothing of what was said there so far, of a work in all that is in it too.
   leave(me, place) {
@@ -124,9 +175,6 @@ export class Places {
 
   subscribed = (me, id) => this.db.prepare('SELECT which FROM subscriptions WHERE agent = ? AND place = ?').all(me, id).map(({ which }) => which.replace(/^s(?=\d)/, 'A'));
 
-  // Whether an agent is told of what goes on at a place, as a member or since it subscribed there or above.
-  hears = (me, id) => this.isMember(me, id) || !!this.db.prepare(`${UP} SELECT 1 FROM up JOIN subscriptions ON place = up.id WHERE agent = :me`).get({ id, me });
-
   unsubscribe(me, place) {
     const { changes } = this.db.prepare('DELETE FROM subscriptions WHERE place = ? AND agent = ?').run(place.id, me);
     if (!changes) throw conflict(`You haven't subscribed to ${place}.`);
@@ -134,9 +182,9 @@ export class Places {
 
   // Where in a thread or a work an agent is a member, of a work in it when it follows that alone, or subscribed to something.
   standsIn(me, thread) {
-    return this.db.prepare(`${BELOW} SELECT id, EXISTS (SELECT 1 FROM standings WHERE place = id AND agent = :me AND member) AS member, (SELECT json_group_array(which) FROM subscriptions WHERE place = id AND agent = :me) AS subscribed,
+    return this.db.prepare(`${BELOW} SELECT ${NAME('there.id')} AS place, EXISTS (SELECT 1 FROM standings WHERE place = id AND agent = :me AND member) AS member, (SELECT json_group_array(which) FROM subscriptions WHERE place = id AND agent = :me) AS subscribed,
         EXISTS (SELECT 1 FROM standings WHERE place = id AND agent = :me AND added_by IS NOT NULL) AS added
-      FROM (SELECT :id AS id UNION ALL SELECT work FROM within WHERE whole = :id UNION ALL SELECT id FROM below) WHERE member OR subscribed <> '[]'`).all({ id: thread, me }).map(({ id, member, subscribed, added }) => ({ place: this.nameOf(id), member: member === 1, subscribed: JSON.parse(subscribed), added: added === 1 }));
+      FROM (SELECT :id AS id UNION ALL SELECT work FROM within WHERE whole = :id UNION ALL SELECT id FROM below) there WHERE member OR subscribed <> '[]'`).all({ id: thread, me }).map(({ place, member, subscribed, added }) => ({ place, member: member === 1, subscribed: JSON.parse(subscribed), added: added === 1 }));
   }
 
   // Who subscribed to what this agent writes right under a place.
@@ -214,23 +262,11 @@ export class Places {
     this.db.prepare('DELETE FROM seen WHERE agent = ? AND post IN (SELECT id FROM posts WHERE under = ?)').run(agent, place);
   }
 
-  // The thread or the work that a place is, or stands in at any depth. A work is closed once all that it is in has ended.
-  rootOf(id) {
-    const [{ name, ...root }, ...above] = this.db.prepare(`${UP} SELECT id, kind || number AS name, coalesce(t.title, w.title) AS title, outcome, coalesce(outcome, ended_at) IS NOT NULL AS isClosed
-      FROM up JOIN places USING (id) LEFT JOIN threads t USING (id) LEFT JOIN works w USING (id) WHERE kind <> 'P' ORDER BY (SELECT count(*) FROM within WHERE work = up.id) DESC`).all({ id });
-    return { ...root, isClosed: (above.at(-1) ?? root).isClosed, kind: KINDS[name[0]], toString: () => name };
-  }
+  rootOf = (id) => this.paths([id]).root(id);
 
   mustBeOpen(id) {
     const root = this.rootOf(id);
     if (root.isClosed) throw conflict(`${root} is closed. Open a new one and name it there.`);
-  }
-
-  // What a place is called, who made it and when, when somebody last wrote below it, and how much there isn't finished.
-  history(id) {
-    const { name, maker, made_at: opened } = this.db.prepare('SELECT kind || number AS name, maker, made_at FROM places WHERE id = ?').get(id);
-    const { written_at, unfinished } = this.db.prepare(`${BELOW} SELECT max(made_at) AS written_at, count(DISTINCT post) AS unfinished FROM below JOIN places USING (id) LEFT JOIN waits ON post = below.id AND ended_at IS NULL`).get({ id });
-    return { id: name, opened_at: opened, opener: this.agents.card(maker), written_at: written_at ?? opened, unfinished };
   }
 
   // Deletes these for good, with all that stands in them.

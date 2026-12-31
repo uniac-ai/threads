@@ -1,9 +1,7 @@
-import type { Shown, Step, Thread } from "./service";
+import { isWaiting, type Step, type Thread } from "./service";
 
 /** A line of the digest: a place, how deep it stands below others, whether it waits for the person or is open or waits for others, and whether the person hasn't seen it. */
 export type OnLine = { at: string; depth: number; waits?: "yours" | "others"; isNew?: true };
-
-const isWaiting = ({ item, waits = [] }: Shown) => (!!item && !item.ended_at) || waits.some((one) => !one.ended_at);
 
 /** All that there is in a thread or a work, in the order in which one reads: itself, each step of a work with the steps to that, and each post with its replies. A reply is new only when it was told to the person, since nobody opens them all. */
 export function lineOf({ head, work, under, unread, news, seen }: Pick<Thread, "head" | "work" | "under" | "unread" | "news" | "seen">, me?: string): OnLine[] {

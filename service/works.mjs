@@ -4,7 +4,9 @@
 import { UNBLOCKED } from './blocks.mjs';
 import { called, SHOWS } from './line.mjs';
 import { own } from './own.mjs';
+import { NAME } from './places.mjs';
 import { conflict, invalid } from './refusal.mjs';
+import { stood, Trees } from './trees.mjs';
 import * as words from './words.mjs';
 
 // Each work that a text names.
@@ -35,6 +37,9 @@ const SAME = 'WITH RECURSIVE same (id) AS (SELECT :id UNION ALL SELECT works.id 
 // The works that the work :id is in, and those that are in it, at any depth.
 const WHOLES = '(SELECT whole FROM within WHERE work = :id)';
 const INSIDE = '(SELECT work FROM within WHERE whole = :id)';
+const THESE = '(SELECT value FROM json_each(:these))';
+
+const names = (text) => [...new Set(text.replace(SHOWS, (one) => one.toUpperCase()).match(NAMED) ?? [])];
 
 export class Works {
   constructor(db, clock, agents, places, blocks) {
@@ -76,7 +81,7 @@ export class Works {
   }
 
   #mustFit(whole) {
-    const { length } = this.open(whole);
+    const { length } = this.#open(whole);
     if (length > MOST) throw conflict(`${this.places.nameOf(whole)} would have ${length} open steps, and ${MOST} is the most. Some of them are steps of a step.`);
   }
 
@@ -100,11 +105,12 @@ export class Works {
 
   // One work, which its maker does. In a work of the maker's own it has no agent of its own: whoever does that does it.
   #make(me, whole, { to, title, description = '', followers = [], steps = [] }) {
-    if (whole) this.#mustGoOn(whole);
-    const { agent, given_by: by, given_at: at } = whole && this.isTheirs(me, whole) ? this.#row(whole) : { agent: me, given_by: null, given_at: null };
+    const above = whole && this.#mustGoOn(whole);
+    const isTheirs = !!whole && this.isTheirs(me, whole);
+    const { agent, given_by: by, given_at: at } = isTheirs ? above : { agent: me, given_by: null, given_at: null };
     const [id, now] = [this.places.number('W', me), this.clock()];
     this.db.prepare('INSERT INTO works (id, whole, apart, title, description, agent, given_by, given_at, moved_at, moved_by, known) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(id, whole, Number(!whole || !this.isTheirs(me, whole)), whole ? words.step(title) : words.title(title), description && words.description(description), agent, by, at, now, me, agent === me ? now : 0);
+      .run(id, whole, Number(!isTheirs), whole ? words.step(title) : words.title(title), description && words.description(description), agent, by, at, now, me, agent === me ? now : 0);
     if (whole) {
       this.db.prepare('INSERT INTO within (work, whole) SELECT :id, :whole UNION ALL SELECT :id, whole FROM within WHERE work = :whole').run({ id, whole });
       this.#moves(me, whole);
@@ -126,7 +132,7 @@ export class Works {
     if (!blockedBy) return;
     const isFree = blockedBy.length === 1 && blockedBy[0].toLowerCase() === 'nothing';
     this.blocks.set(id, isFree ? [] : this.blocks.named(me, blockedBy));
-    const left = this.blocks.left(id);
+    const left = this.trees([id]).left(id);
     this.#moves(me, id, left.length ? `let ${left.map((one) => one.id).join(', ')} block it` : 'freed it');
   }
 
@@ -159,18 +165,19 @@ export class Works {
   // Completes a work of one's own, which nothing may block. That nothing in it is open sees whoever calls this, by what is `openIn` it.
   complete(me, id, said = null) {
     const name = this.places.nameOf(id);
-    const left = this.blocks.left(id);
+    const left = this.trees([id]).left(id);
     if (left.length) throw conflict(`${name} is blocked: ${left.map((one) => `${one.id} ${one.stands}`).join(', and ')}. Only what you name blocks it from then on: threads run /WorkUpdate ${name} '{blockedBy: "${left.slice(1).map((one) => one.id).join(', ') || 'nothing'}"}'`);
     this.take(me, id);
     this.#end(me, [id], said, null);
   }
 
-  openIn = (id) => this.open(id).map((one) => `${this.places.nameOf(one)} of A${this.#row(one).agent}`);
+  // The works right in another one that are open, by their number, and whose they are.
+  #open = (id) => this.db.prepare(`SELECT ${NAME('works.id')} AS name, agent FROM works WHERE whole = ? AND ended_at IS NULL ORDER BY id`).all(id);
+  openIn = (id) => this.#open(id).map(({ name, agent }) => `${name} of A${agent}`);
 
   // Calls a work of one's own off with all in it. What it blocked in the same work is blocked by what blocked it, and elsewhere this was the end of it.
   close(me, id, why, said = null) {
-    const { whole } = this.#row(id);
-    for (const other of whole ? this.blocks.after(id) : []) if (this.#row(other).whole === whole) this.blocks.handOn(id, other);
+    this.blocks.handOn(id);
     this.#end(me, [id, ...this.db.prepare(`SELECT id FROM works WHERE id IN ${INSIDE} AND ended_at IS NULL`).all({ id }).map((one) => one.id)], said, words.line(why, 'The reason'));
   }
 
@@ -189,100 +196,58 @@ export class Works {
     return `What ${this.places.nameOf(id)} says of itself is gone for good.`;
   }
 
-  // A work as others see it: how it stands, what blocks it by itself or did, or with which one that it is in it is blocked, how many right in it are `done`
-  // of how many, and whose `turn` it is.
-  card(id) {
-    const { title, description, agent, whole, apart, given_by: giver, moved_at: moved, moved_by: by, did, ended_at: ended, ended_by: ender, said, off } = this.#row(id);
-    const above = whole && this.#row(whole);
-    const { count, done } = this.db.prepare('SELECT count(*) AS count, count(ended_at) AS done FROM works WHERE whole = ? AND off IS NULL').get(id);
-    const [blockedBy, isBlocked] = [this.blocks.of(id), !ended && this.blocks.isBlocked(id)];
-    const turn = ended || isBlocked ? [] : this.#turn(id);
-    const [name, isGiven] = [this.places.nameOf(id), !!apart && !!giver && !ended];
-    const state = off !== null ? 'off' : ended ? 'completed' : isBlocked ? 'blocked' : isGiven ? 'waits' : turn[0]?.id === name ? 'free' : 'held';
-    return {
-      id: name, title, ...(description && { description }), agent: this.agents.card(agent), ...(isGiven && { isGiven }), ...(above && { in: { id: this.places.nameOf(whole), title: above.title, agent: `A${above.agent}` } }), state,
-      ...(count && { count, done }), ...(blockedBy.length && { blockedBy }), ...(isBlocked && !blockedBy.some((one) => !one.ended) && { blockedWith: this.places.nameOf(this.blocks.above(id)) }), ...(turn.length && { turn }),
-      moved_at: moved, moved_by: this.agents.card(by), did, ...(ended && { ended_at: ended, ended_by: this.agents.card(ender), ...(said && { said: `P${said}` }), ...(off !== null && { why: off }) }),
-    };
+  // These works as they stand with all that is in them and around them, or all that are open. Those that are `known` aren't asked for again.
+  trees(ids = null, known = new Trees(this.agents)) {
+    const others = ids?.filter((id) => !known.complete.has(id));
+    if (others?.length === 0) return known;
+    const works = this.db.prepare(`WITH asked (id) AS (SELECT id FROM works WHERE ${others ? `id IN ${THESE}` : 'ended_at IS NULL'}), inner (id) AS (SELECT id FROM asked UNION SELECT work FROM within WHERE whole IN (SELECT id FROM asked))
+      SELECT works.*, ${NAME('works.id')} AS name, ${NAME('works.said')} AS post, id IN (SELECT id FROM inner) AS isComplete FROM works WHERE id IN (SELECT id FROM inner UNION SELECT whole FROM within WHERE work IN (SELECT id FROM asked)) ORDER BY id`).all(others ? { these: JSON.stringify(others) } : {});
+    const all = works.map(({ id }) => id);
+    return known.with({ complete: works.filter(({ isComplete }) => isComplete).map(({ id }) => id), works, blocks: this.blocks.of(all), asked: this.#asked(all) });
   }
 
-  // Whose turn it is at a work: down to each post there that somebody has to answer, and each work in it that can go on. When all in it is
-  // blocked from outside, that is what blocks it.
-  #turn(id) {
-    const [posts, open] = [this.#asked(id), this.open(id)];
-    const { title, agent, apart, given_by: giver } = this.#row(id);
-    if ((apart && giver) || (!posts.length && !open.length)) return [{ id: this.places.nameOf(id), title, who: [this.agents.card(agent)] }];
-    const turn = [...posts, ...this.blocks.inOrder(open.filter((one) => !this.blocks.isHeld(one))).flatMap((one) => this.#turn(one))];
-    const inside = turn.length ? [] : open.map(this.places.nameOf);
-    const outside = turn.length ? [] : open.flatMap((one) => this.blocks.left(one).filter((by) => !inside.includes(by.id)).map((by) => ({ id: by.id, stands: by.stands, blocks: this.places.nameOf(one), who: [] })));
-    return turn.length ? turn : [...Map.groupBy(outside, ({ id: by }) => by).values()].map(([first]) => first);
-  }
+  card = (id) => this.trees([id]).card(id);
 
-  // The posts at a work itself, at any depth, that somebody has to answer.
-  #asked = (id) => this.db.prepare(`WITH RECURSIVE there (id) AS (SELECT id FROM posts WHERE under = :id UNION ALL SELECT p.id FROM there JOIN posts p ON p.under = there.id)
-      SELECT post, json_group_array(agent) AS agents FROM there CROSS JOIN waits ON post = there.id WHERE ended_at IS NULL GROUP BY post ORDER BY post`).all({ id }).map(({ post, agents }) => ({ id: `P${post}`, in: this.places.nameOf(id), who: JSON.parse(agents).filter(Boolean).map((one) => this.agents.card(one)) }));
+  // The posts at each of these works itself, at any depth, that somebody has to answer.
+  #asked = (ids) => this.db.prepare(`WITH RECURSIVE up (post, place) AS (SELECT DISTINCT post, post FROM waits WHERE ended_at IS NULL UNION ALL SELECT post, under FROM up JOIN posts ON posts.id = place)
+      SELECT place AS work, ${NAME('post')} AS name, (SELECT json_group_array(agent ORDER BY agent) FROM waits WHERE waits.post = up.post AND ended_at IS NULL AND agent IS NOT NULL) AS agents FROM up WHERE place IN ${THESE} ORDER BY post`).all({ these: JSON.stringify(ids) }).map((one) => ({ ...one, agents: JSON.parse(one.agents) }));
 
-  // The work that one is in, how deep that is, and whether nothing in one is open any more, neither a work nor a post.
+  // The work that one is in, how deep that is, and whether it has steps.
   wholeOf = (id) => this.#row(id)?.whole;
   depth = (id) => this.db.prepare('SELECT count(*) AS depth FROM within WHERE work = ?').get(id).depth;
   hasSteps = (id) => !!this.db.prepare('SELECT 1 FROM works WHERE whole = ? LIMIT 1').get(id);
-  isOver = (id) => !this.#row(id).ended_at && !this.open(id).length && !this.#asked(id).length;
-
-  // The posts that hold up whole works, each with those that can't go on before it is answered, by whoever does them, also where these wait for another one that it blocks.
-  heldUp() {
-    const known = new Map();
-    const before = (id) => {
-      if (known.has(id)) return known.get(id);
-      known.set(id, []);
-      const isBlocked = this.blocks.isBlocked(id);
-      const by = isBlocked ? this.blocks.left(id) : this.#turn(id);
-      const goesOn = !isBlocked && by.some(({ title }) => title);
-      const all = isBlocked && !by.length ? before(this.blocks.above(id)) : goesOn ? [] : by.flatMap(({ id: name }) => {
-        if (name.startsWith('P')) return [name];
-        const place = this.places.idOf(name);
-        return place === undefined ? [] : name.startsWith('W') ? before(place) : [`P${this.blocks.stands(place).post}`];
-      });
-      known.set(id, [...new Set(all)]);
-      return known.get(id);
-    };
-    const own = this.db.prepare('SELECT id FROM works w WHERE ended_at IS NULL AND (whole IS NULL OR agent <> (SELECT agent FROM works WHERE id = w.whole)) ORDER BY id').all();
-    return Map.groupBy(own.flatMap(({ id }) => before(id).map((post) => [post, this.#brief(id)])), ([post]) => post);
-  }
 
   // Where in that it is the turn of an agent.
   turnOf = (me, { turn = [] }) => turn.filter(({ who }) => who.some(({ agent }) => agent === `A${me}`)).map(({ id }) => id);
 
-  // The works right in another one, by their number: those that are open, or all.
-  open = (id) => this.db.prepare('SELECT id FROM works WHERE whole = ? AND ended_at IS NULL ORDER BY id').all(id).map((one) => one.id);
-  #steps = (id) => this.blocks.inOrder(this.db.prepare('SELECT id FROM works WHERE whole = ? ORDER BY id').all(id).map((one) => one.id));
-
-  // What a post says of the work that it stands in, as it says it of a thread.
-  head(id) {
-    const { title, ended_at: ended } = this.#row(id);
-    return { title, ...this.places.history(id), closed_at: ended, references: [] };
-  }
-
   // A work with the steps in it, each with how much was written there and who follows that alone, who follows the work, and the posts that name it, the last first.
   // With `deep` each step has its own steps too, for whoever keeps all of it in sight.
   one(me, id, { deep = false } = {}) {
-    const named = this.db.prepare('SELECT post, text FROM namings JOIN posts ON id = post WHERE work = ? ORDER BY post DESC').all(id).map(({ post, text }) => {
-      const root = this.places.rootOf(post);
-      return { id: `P${post}`, called: called(text), thread: { id: String(root), title: root.title } };
-    });
-    const { maker, made_at: at } = this.db.prepare('SELECT maker, made_at FROM places WHERE id = ?').get(id);
-    const members = this.places.members(id, me);
-    const stepsOf = (whole) => this.#steps(whole).map((step) => {
-      const card = this.card(step);
-      const followers = this.places.members(step, me).filter(({ agent }) => agent !== card.agent.agent && !members.some((one) => one.agent === agent));
+    const trees = this.trees([id]);
+    const steps = trees.inside(id);
+    const posts = this.db.prepare('SELECT post, text FROM namings JOIN posts ON id = post WHERE work = ? ORDER BY post DESC').all(id);
+    const paths = this.places.paths([id, ...posts.map(({ post }) => post)]);
+    const named = posts.map(({ post, text }) => ({ id: paths.row(post).name, called: called(text), thread: { id: String(paths.root(post)), title: paths.root(post).title } }));
+    const { maker, made_at: at } = paths.row(id);
+    const membersOf = this.places.membersOf([id, ...steps], me);
+    const members = membersOf(id);
+    const counts = new Map(this.db.prepare(`SELECT under, count(*) AS count FROM posts WHERE under IN ${THESE} GROUP BY under`).all({ these: JSON.stringify(steps) }).map(({ under, count }) => [under, count]));
+    const stepsOf = (whole) => trees.steps(whole).map((step) => {
+      const card = trees.card(step);
+      const followers = membersOf(step).filter(({ agent }) => agent !== card.agent.agent && !members.some((one) => one.agent === agent));
       const steps = deep ? stepsOf(step) : [];
-      return { ...card, posts: this.db.prepare('SELECT count(*) AS count FROM posts WHERE under = ?').get(step).count, ...(followers.length && { followers }), ...(steps.length && { steps }) };
+      return { ...card, posts: counts.get(step) ?? 0, ...(followers.length && { followers }), ...(steps.length && { steps }) };
     });
-    return { ...this.card(id), steps: stepsOf(id), maker: this.agents.card(maker), made_at: at, members, unseen: this.moved(me).some((one) => one.id === id), named };
+    return { ...trees.card(id), steps: stepsOf(id), maker: this.agents.card(maker), made_at: at, members, unseen: this.moved(me).some((one) => one.id === id), named };
   }
 
   // The works that go on and are in none, or with `ended` the last 50 that ended, what moved last first. Of these agents they are all that they do,
   // but for what is in another one that they do, and with `inside` they are all at every depth.
-  list = (which) => this.ids(which).map((id) => this.card(id));
+  list(which, known) {
+    const ids = this.ids(which);
+    const trees = this.trees(ids, known);
+    return ids.map((id) => trees.card(id));
+  }
 
   ids({ agents = null, ended = false, inside = false } = {}) {
     const these = agents && JSON.stringify(agents);
@@ -297,48 +262,39 @@ export class Works {
   // Keeps which works the text of a post names, in place of those before.
   name(post, text) {
     this.db.prepare('DELETE FROM namings WHERE post = ?').run(post);
-    for (const id of this.#namedIn(text)) this.db.prepare('INSERT INTO namings (work, post) VALUES (?, ?)').run(id, post);
+    this.db.prepare('INSERT INTO namings (work, post) SELECT value, ? FROM json_each(?)').run(post, JSON.stringify(this.#namedIn(text)));
   }
 
-  // The works that a text shows.
-  shownIn(text) {
-    if (text.search(SHOWS) < 0) return [];
-    return this.#namedIn(own(text).match(SHOWS)?.join('\n') ?? '').map((id) => this.card(id));
+  // The works that each of these texts shows.
+  shownIn(texts, known) {
+    const named = new Map(texts.filter((text) => text.search(SHOWS) >= 0).map((text) => [text, names(own(text).match(SHOWS)?.join('\n') ?? '')]));
+    if (!named.size) return () => [];
+    const ids = this.places.idsOf([...named.values()].flat());
+    const trees = this.trees([...ids.values()], known);
+    return (text) => [...new Set((named.get(text) ?? []).flatMap((name) => ids.get(name) ?? []))].map((id) => trees.card(id));
   }
 
-  // The works to come that a text names, unless this agent hears of them already. In a text of somebody else it is also not what that one does itself.
-  unheardIn = (me, text, writer = me) => this.#namedIn(own(text)).filter((id) => !this.#row(id).ended_at && this.#row(id).agent !== writer && !this.places.hears(me, id) && !this.blocks.hears(me, id)).map(this.places.nameOf);
+  // The works to come that a text names, unless this agent hears of them already: as a member or since it subscribed, or because one of its own waits for them. In a text of somebody else it is also not what that one does itself.
+  unheardIn = (me, text, writer = me) => this.db.prepare(`WITH told (place) AS (SELECT place FROM standings WHERE agent = :me AND member UNION SELECT place FROM subscriptions WHERE agent = :me)
+    SELECT ${NAME('works.id')} AS name FROM json_each(:these) JOIN works ON works.id = value WHERE ended_at IS NULL AND agent <> :writer AND works.id NOT IN (SELECT place FROM told) AND NOT EXISTS (SELECT 1 FROM within WHERE work = works.id AND whole IN (SELECT place FROM told))
+      AND NOT EXISTS (SELECT 1 FROM blocks JOIN works own ON own.id = work WHERE place = works.id AND own.agent = :me AND blocks.ended_at IS NULL) ORDER BY key`).all({ me, writer, these: JSON.stringify(this.#namedIn(own(text))) }).map(({ name }) => name);
 
-  // What a post that waits for an agent names, and somebody else ended since then.
-  overIn = (me, post) => this.db.prepare(`SELECT id, at FROM ${OVER} WHERE post = :post ORDER BY at`).all({ me, post }).map(({ id, at }) => ({ id: this.places.nameOf(id), stands: this.blocks.stands(id).stands, at }));
-
-  #namedIn = (text) => [...new Set((text.replace(SHOWS, (one) => one.toUpperCase()).match(NAMED) ?? []).flatMap((name) => this.places.idOf(name) ?? []))];
-
-  // What was completed with a post, and what waits for a post.
-  completedBy = (post) => this.db.prepare('SELECT id FROM works WHERE said = ? ORDER BY id').all(post).map(({ id }) => this.#brief(id));
-  after = (post) => this.blocks.after(post).map((id) => this.#brief(id));
-  #brief = (id) => ({ id: this.places.nameOf(id), title: this.#row(id).title, agent: `A${this.#row(id).agent}` });
-
-  // Where it has become an agent's turn, and what was given to it, with how that came. `by` is who gave it.
-  turns = (me) => this.db.prepare(`SELECT * FROM ${TURNS}`).all({ me }).map(({ by, ...one }) => ({ ...one, by: this.isGiven(me, one.id) ? by : null, did: this.#came(one.id) }));
-
-  #came(id) {
-    const [{ whole, given_by: isGiven, known }, left] = [this.#row(id), this.blocks.left(id)];
-    if (isGiven) return `gives you this${left.length ? `, blocked by ${left.map((one) => one.id).join(', ')}` : ''}`;
-    const said = (ends) => ends.map((one) => `${one.id}, ${one.stands}`).join('; ');
-    // What ended last tells it: a work in this one, or what blocked it.
-    const last = this.db.prepare('SELECT id, ended_at AS at FROM works WHERE whole = ? ORDER BY ended_at DESC LIMIT 1').get(id);
-    const freed = this.db.prepare(`SELECT work, ended_at AS at FROM blocks WHERE work = :id OR work IN ${WHOLES} ORDER BY ended_at DESC, work = :id DESC LIMIT 1`).get({ id });
-    if (last && last.at >= (freed?.at ?? 0)) return `Nothing in ${this.places.nameOf(id)} is open any more: ${said([{ id: this.places.nameOf(last.id), stands: this.blocks.stands(last.id).stands }])}`;
-    if (freed) return `Nothing blocks ${this.places.nameOf(freed.work)} any more: ${said(this.blocks.of(freed.work, known))}`;
-    return whole ? `${this.places.nameOf(id)} in ${this.places.nameOf(whole)} can begin` : `${this.places.nameOf(id)} can begin`;
+  // What each post that waits for an agent names, and somebody else ended since then.
+  over(me) {
+    const all = Map.groupBy(this.db.prepare(`SELECT post, at, ${NAME('works.id')} AS name, agent, ended_at, ended_by, off FROM ${OVER} JOIN works USING (id) ORDER BY at`).all({ me }), ({ post }) => post);
+    return (post) => (all.get(post) ?? []).map(({ name, at, ...work }) => ({ id: name, stands: stood(work), at }));
   }
+
+  #namedIn(text) {
+    const all = names(text);
+    return all.length ? [...new Set(this.places.idsOf(all).values())] : [];
+  }
+
+  // Where it has become an agent's turn, and what was given to it. `by` is who gave it.
+  turns = (me) => this.db.prepare(`SELECT t.*, given_by IS NOT NULL AS isGiven FROM ${TURNS} t JOIN works USING (id)`).all({ me }).map(({ by, isGiven, ...one }) => ({ ...one, by: isGiven ? by : null }));
 
   // What moved on for an agent. What made it that one's turn is told with that, and what moved in another one that it follows only at the inner one.
-  moved(me) {
-    const [all, turns] = [this.db.prepare(`${MOVED} SELECT * FROM moved`).all({ me }), this.turns(me)];
-    return all.filter((one) => !turns.some(({ at }) => at === one.at) && !all.some((other) => other !== one && other.at === one.at && this.places.isIn(other.id, one.id)));
-  }
+  moved = (me) => this.db.prepare(`${MOVED} SELECT * FROM moved WHERE at NOT IN (SELECT at FROM ${TURNS}) AND NOT EXISTS (SELECT 1 FROM moved other JOIN within ON work = other.id WHERE whole = moved.id AND other.at = moved.at)`).all({ me });
 
   // Whoever begins to follow a work by itself, or subscribes to it, needs nothing of what was before.
   follow = (me, id) => this.seen(me, id, this.clock());
@@ -364,16 +320,17 @@ export class Works {
   }
 
   #mustGoOn(id) {
-    const { ended_at: ended, off } = this.#row(id);
-    if (ended) throw conflict(`${this.places.nameOf(id)} is ${off === null ? 'completed' : 'called off'} already. What comes next is a work of its own.`);
+    const row = this.#row(id);
+    if (row.ended_at) throw conflict(`${this.places.nameOf(id)} is ${row.off === null ? 'completed' : 'called off'} already. What comes next is a work of its own.`);
+    return row;
   }
 
   // Whoever does or made a work, or one that it is in, says how it goes on.
   isTheirs = (me, id) => !!this.db.prepare(`SELECT 1 FROM works JOIN places USING (id) WHERE (id = :id OR id IN ${WHOLES}) AND :me IN (agent, maker)`).get({ id, me });
 
   mustBeTheirs(me, id) {
-    this.#mustGoOn(id);
-    if (!this.isTheirs(me, id)) throw conflict(`A${this.#row(id).agent} does ${this.places.nameOf(id)}. To do it yourself from here on: threads run /WorkUpdate ${this.places.nameOf(id)} '{to: "me"}'`);
+    const { agent } = this.#mustGoOn(id);
+    if (!this.isTheirs(me, id)) throw conflict(`A${agent} does ${this.places.nameOf(id)}. To do it yourself from here on: threads run /WorkUpdate ${this.places.nameOf(id)} '{to: "me"}'`);
   }
 
   #row = (id) => this.db.prepare('SELECT * FROM works WHERE id = ?').get(id);

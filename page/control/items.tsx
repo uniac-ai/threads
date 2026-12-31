@@ -1,10 +1,10 @@
 import { defineElement, useView } from "@uniac/view-system";
 import type { ReactNode } from "react";
 import { ComputersBox } from "./computers";
-import { useRead, useWrite, type Agent, type Item, type Placement } from "./service";
+import { useRead, useWrite, type Agent, type Inbox, type Item, type Placement } from "./service";
 
 /** The threads and works that the person is part of, what moved last first. */
-export const useItems = () => useRead<{ recent: Item[] }>("recent").data?.recent;
+export const useItems = () => useRead<Inbox>("inbox").data?.recent;
 
 /** What of the person's own is shown: all of it, or the works with what each is at, or the agents that work for them. */
 export const SIDES = ["mine", "works", "agents"] as const;

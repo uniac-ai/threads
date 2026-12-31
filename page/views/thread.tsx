@@ -2,15 +2,15 @@ import { Mark, Timeline, TimelineDay, TimelineEntry, TimelineNew, TimelineNote }
 import { useScrollIntoViewOnMount, type PropsOf } from "@uniac/view-system";
 import { ChevronDown, ChevronLeft, ChevronRight, Flag, Info, ListTodo, MessageSquare, Pin, PinOff, Users } from "lucide-react";
 import { Fragment, use, useCallback, useEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
-import { allIn, type Happening, type Post, type Shown } from "../control/service";
+import { allIn, isAbout, isSaid, isWaiting, type Post, type Said, type Shown } from "../control/service";
 import type { ThreadElement } from "../control/thread";
 import { Asks, asksOf } from "./asks";
 import { barsOf } from "./bars";
 import { Digest } from "./digest";
 import { AgentTile, Bar, Box, by, day, intoView, named, Opener, Press, Quiet, Roomy, Screen, short, Time, Title, Token, Top, useLeaving, useNarrow, useOnPhone, When } from "./parts";
 import { keepsPlace } from "./place";
-import { Agents, beginning, Lead, Prose, Reference, Shows, Words } from "./prose";
-import { At, awaited, did, Ends, Holds, React, Reactions } from "./signs";
+import { Agents, Lead, Prose, Reference, Shows, Words } from "./prose";
+import { At, awaited, did, Ends, Holds, Open, React, Reactions } from "./signs";
 import { stepsOf } from "./steps";
 import { onSwipe } from "./swipe";
 import { SHOWS } from "../../service/line.mjs";
@@ -39,7 +39,7 @@ export function ThreadView({ back: from, thread, failed, form, ...rest }: PropsO
   }, [isThere]);
   if (!thread) return <Screen lead={<Back to={from} />} title="Thread">{failed && <p role="alert">{failed}</p>}</Screen>;
   const all = { thread, ...rest };
-  return <Around back={from} form={form} whole={line} {...all}><div className="thread__line" style={{ "--swept": flat ? 1 : 0, "--bars": oneBar ? 0 : 1 } as CSSProperties} ref={line}><Line {...all} /></div></Around>;
+  return <Around back={from} form={form} whole={line} {...all}><div className="thread__line" style={{ "--swept": flat ? 1 : 0, "--bars": oneBar ? 0 : 1 } as CSSProperties} ref={line}><Timely {...all} /></div></Around>;
 }
 
 const Back = ({ to }: { to?: string }) => <a className="bar__back" href={`#/${to}`} aria-label="Back"><ChevronLeft /></a>;
@@ -94,11 +94,11 @@ const [ABOUT, UNFINISHED, MARKS, NAMED] = ["About", "Unanswered", "Your bookmark
 /** Who follows a work is told of it as a thread's members are of that. */
 const membersOf = (work: unknown) => (work ? "Followers" : "Members");
 /** The parts of what is told of a thread, each with its sign and how much there is. */
-const partsOf = ({ unfinished, members, marks, work }: Props["thread"]) => ([[ABOUT, <Info />, 0], [UNFINISHED, <ListTodo />, unfinished.length], [membersOf(work), <Users />, members.length], [NAMED, <MessageSquare />, work?.named.length], [MARKS, <Flag />, marks.length]] as [string, ReactNode, number][]).filter(([part, , count]) => part === ABOUT || count);
+const partsOf = (thread: Props["thread"]) => ([[ABOUT, <Info />, 0], [UNFINISHED, <ListTodo />, unfinishedIn(thread).length], [membersOf(thread.work), <Users />, thread.members.length], [NAMED, <MessageSquare />, thread.work?.named.length], [MARKS, <Flag />, thread.marks.length]] as [string, ReactNode, number][]).filter(([part, , count]) => part === ABOUT || count);
 
 /** What is told of the thread as a whole. */
 function Boxes({ ...all }: Props) {
-  const { about, thread: { head, members, unfinished, marks, work }, descriptions: [description, ...before], me, act, earlier, onEarlier } = all;
+  const { about, thread: { head, members, marks, work }, descriptions: [description, ...before], me, act, earlier, onEarlier } = all;
   return (
     <>
       {marks.length > 0 && (
@@ -107,13 +107,13 @@ function Boxes({ ...all }: Props) {
         </Box>
       )}
       <Box title={ABOUT} action={before.length > 0 && <button type="button" className="link small" aria-expanded={earlier} onClick={() => onEarlier(!earlier)}>Earlier ones</button>}>
-        {description && <Prose text={description.text} small />}
+        {description && (isSaid(description) ? <Prose text={description.text} small /> : <Coming post={description} {...all} />)}
         <Quiet>Begun by {short(head.opener, me)} on {day(head.opened_at)}{head.closed_at && `, closed on ${day(head.closed_at)}`}</Quiet>
         {head.references.length > 0 && <div className="row__marks">{head.references.map((reference) => <Reference key={reference} text={reference} />)}</div>}
         <div className="follow"><Follow {...all} /></div>
-        {earlier && before.map(({ id, agent, at, text }) => <Fragment key={id}><Quiet>By {short(agent, me)} <When at={at} /></Quiet><Prose text={text} small quiet /></Fragment>)}
+        {earlier && before.map((post) => <Fragment key={post.id}><Quiet>By {short(post.agent, me)} <When at={post.at} /></Quiet>{isSaid(post) ? <Prose text={post.text} small quiet /> : <Coming post={post} {...all} />}</Fragment>)}
       </Box>
-      {unfinished.length > 0 && <Box title={UNFINISHED} isAt={about === UNFINISHED}><Unfinished {...all} /></Box>}
+      {unfinishedIn(all.thread).length > 0 && <Box title={UNFINISHED} isAt={about === UNFINISHED}><Unfinished {...all} /></Box>}
       <Box title={membersOf(work)} isAt={about === membersOf(work)}>
         {[...members.map((agent) => ({ agent, step: null })), ...allIn(work ?? {}).flatMap(({ id, followers = [] }) => followers.map((agent) => ({ agent, step: id })))].map(({ agent, step }) => (
           <p key={`${agent.agent} ${step}`} className="line" title={agent.title}><AgentTile who={agent} me={me} small /><span className="grows one-line">{named(agent)}</span>{step ? <Quiet>only <a className="number" href={`#/${step}`}>{step}</a></Quiet> : agent.listens && agent.agent !== me?.agent && <Quiet>listens</Quiet>}</p>
@@ -124,23 +124,24 @@ function Boxes({ ...all }: Props) {
   );
 }
 
-const isOpen = ({ item }: Post) => !!item && !item.ended_at;
+const isOpen = ({ item }: Shown) => !!item && !item.ended_at;
 /** What isn't finished below a place, at every depth. */
-const unfinishedBelow = (thread: Props["thread"], id: string): Post[] => (thread.under.get(id) ?? []).flatMap((post) => [...(isOpen(post) || awaited(post).length ? [post] : []), ...unfinishedBelow(thread, post.id)]);
+const unfinishedBelow = (thread: Props["thread"], id: string): Shown[] => (thread.under.get(id) ?? []).flatMap((post) => [...(isWaiting(post) ? [post] : []), ...unfinishedBelow(thread, post.id)]);
+const unfinishedIn = (thread: Props["thread"]) => [thread.head.id, ...allIn(thread.work ?? {}).map(({ id }) => id)].flatMap((id) => unfinishedBelow(thread, id));
 
 /** What isn't finished there: what is open, each with what is waited for below it, and what else waits for somebody. */
 function Unfinished({ thread, me }: Props) {
-  const all = [thread.head.id, ...allIn(thread.work ?? {}).map(({ id }) => id)].flatMap((id) => unfinishedBelow(thread, id));
+  const all = unfinishedIn(thread);
   const within = new Set(all.filter(isOpen).flatMap(({ id }) => unfinishedBelow(thread, id)));
   return (
     <ul className="unfinished">
       {all.map((post) => {
-        const { id, text, yours } = post;
+        const { id, opens, yours } = post;
         return (
           <li key={id} className={within.has(post) ? "unfinished__within" : undefined}>
             <a className="line" href={`#/${id}`}>
               <span className="number">{id}</span>
-              <span className={isOpen(post) ? "grows one-line unfinished__open" : "grows one-line"}>{beginning(text)}</span>
+              <span className={isOpen(post) ? "grows one-line unfinished__open" : "grows one-line"}><Words text={opens} /></span>
               {yours ? <Mark tone="call">Waits for you</Mark> : <Quiet>{awaited(post).map((who) => short(who, me)).join(", ")}</Quiet>}
             </a>
           </li>
@@ -150,24 +151,23 @@ function Unfinished({ thread, me }: Props) {
   );
 }
 
-const DID: Record<Exclude<Happening["did"], "post" | "close">, string> = { open: "began the thread", describe: "renewed what the thread is about" };
-
-/** What happened right in the thread, and what the person is just saying there. */
-function Line({ ...all }: Props) {
+/** What was said right in the thread, and what the person is just saying there. */
+function Timely({ ...all }: Props) {
   const isOnPhone = useOnPhone();
-  const { thread: { head, news }, descriptions: [about], sending, me } = all;
-  const timeline = all.thread.timeline.filter(({ did, post }) => did !== "open" || post !== about?.id);
+  const { thread: { head, news, under }, descriptions: [about], sending, me } = all;
+  const [first, ...later] = under.get(head.id) ?? [];
+  const timeline = first && first !== about ? [first, ...later] : later;
   const saying = sending.filter(({ under }) => under === head.id);
   const today = day(Date.now());
-  const firstNew = timeline.find(({ post }) => news.has(post));
+  const firstNew = timeline.find(({ id }) => news.has(id));
   return (
     <Timeline>
       <About {...all} />
       {timeline.map((one, i) => (
-        <Fragment key={one.did + one.post}>
+        <Fragment key={one.id}>
           {day(one.at) !== (i > 0 && day(timeline[i - 1]!.at)) && <TimelineDay>{day(one.at)}</TimelineDay>}
           {one === firstNew && <TimelineNew>New</TimelineNew>}
-          <Happened one={one} {...all} />
+          <Happened post={one} isFirst={one === first} {...all} />
         </Fragment>
       ))}
       {saying.length > 0 && today !== (timeline.length > 0 && day(timeline.at(-1)!.at)) && <TimelineDay>{today}</TimelineDay>}
@@ -180,31 +180,32 @@ function Line({ ...all }: Props) {
 function About({ ...rest }: Props) {
   const isOnPhone = useOnPhone();
   const all = { on: day(Date.now()), ...rest };
-  const { thread: { head, begin, timeline, unfinished }, descriptions: [post], me } = all;
-  const ref = useScrollIntoViewOnMount<HTMLLIElement>([post?.id, timeline[0]?.post].includes(begin));
+  const { thread: { head, begin, under }, descriptions: [post], me } = all;
+  const ref = useScrollIntoViewOnMount<HTMLLIElement>([post?.id, under.get(head.id)?.[0]?.id].includes(begin));
   return post && (
     <TimelineEntry ref={ref} tile={!isOnPhone && <AgentTile who={post.agent} me={me} />} call={post.yours}>
       <Title code={head.id}>{head.title}</Title>
-      <Said post={post} {...all} />
-      {unfinished.length > 0 && <section className="unanswered" aria-label={UNFINISHED}><b>{UNFINISHED}</b><Unfinished {...all} /></section>}
+      <Entry post={post} {...all} />
+      {unfinishedIn(all.thread).length > 0 && <section className="unanswered" aria-label={UNFINISHED}><b>{UNFINISHED}</b><Unfinished {...all} /></section>}
     </TimelineEntry>
   );
 }
 
-function Happened({ one: { did, post: id, at, agent }, ...rest }: Props & { one: Happening }) {
+function Happened({ post, isFirst, ...rest }: Props & { post: Shown; isFirst: boolean }) {
   const isOnPhone = useOnPhone();
+  const { id, at, agent } = post;
   const on = day(at);
   const all = { on, ...rest };
   const { thread, descriptions: [about], me, onShow } = all;
   // What it is about now stands above all that happened, so of that there is only a note here, which leads there.
   const isAbove = id === about?.id;
-  const ref = useScrollIntoViewOnMount<HTMLLIElement>(id === thread.begin && !isAbove && id !== thread.timeline[0]!.post);
-  const post = thread.posts.get(id)!;
-  if (did === "post" || did === "close") return <TimelineEntry ref={ref} tile={!isOnPhone && <AgentTile who={agent} me={me} />} call={post.yours}><Said post={post} {...all} /></TimelineEntry>;
+  const ref = useScrollIntoViewOnMount<HTMLLIElement>(id === thread.begin && !isAbove && !isFirst);
+  if (!isAbout(post)) return <TimelineEntry ref={ref} tile={!isOnPhone && <AgentTile who={agent} me={me} />} call={post.yours}><Entry post={post} {...all} /></TimelineEntry>;
   const who = <b>{agent.agent === me?.agent ? "You" : agent.agent}</b>;
+  const did = isFirst ? "began the thread" : "renewed what the thread is about";
   return (
-    <TimelineNote ref={ref} note={<>{who} {isAbove ? <a href={`#/${id}`}>{DID[did]}</a> : DID[did]}, <Quiet><Time at={at} on={on} /></Quiet><Flags post={id} {...all} /><End post={id} {...all} /></>} open={!isAbove && thread.open.has(id)} onOpen={isAbove ? undefined : (open) => onShow(id, open)}>
-      {!isAbove && <><Told post={post} me={me} /><Foot post={post} {...all} /><Below post={post} {...all} /></>}
+    <TimelineNote ref={ref} note={<>{who} {isAbove ? <a href={`#/${id}`}>{did}</a> : did}, <Quiet><Time at={at} on={on} /></Quiet><Flags post={id} {...all} /><End post={id} {...all} /></>} open={!isAbove && thread.open.has(id)} onOpen={isAbove ? undefined : (open) => onShow(id, open)}>
+      {!isAbove && <>{isSaid(post) ? <><Told post={post} me={me} /><Foot post={post} {...all} /></> : <Coming post={post} {...all} />}<Below post={post} {...all} /></>}
     </TimelineNote>
   );
 }
@@ -240,7 +241,7 @@ export function End({ post, thread, onSee }: Pick<Props, "thread" | "onSee"> & {
 }
 
 /** Whether the person can answer a post by choosing. */
-export const isOffered = (post: Post, { head }: Props["thread"], me: Props["me"]) => !head.closed_at && !!asksOf(post, me);
+export const isOffered = (post: Shown, { head }: Props["thread"], me: Props["me"]) => !head.closed_at && !!asksOf(post, me);
 
 /** A post's words, with what it does in front of them and each agent that it names as far as it is there. */
 export function Told({ post: { under, text: written, waits, role, chose, completed, works }, small, me }: Pick<Props, "me"> & { post: Post; small?: boolean }) {
@@ -257,8 +258,23 @@ export function Told({ post: { under, text: written, waits, role, chose, complet
   );
 }
 
+/** How many letters of a post stand in one line. */
+const inLine = (isOnPhone: boolean) => (isOnPhone ? 44 : 92);
+
+/** Where the words of a post are to come, as high as they will be. They are asked for while there is still a screen in between. */
+export function Coming({ post: { id, opens, size }, onNear }: Pick<Props, "onNear"> & { post: Shown }) {
+  const lines = Math.ceil(size / inLine(useOnPhone()));
+  const comes = useCallback((there: HTMLElement | null) => {
+    if (!there) return;
+    const sight = new IntersectionObserver(([one]) => { if (one!.isIntersecting) onNear(id); }, { root: there.closest(".thread__line, .whole"), rootMargin: "100% 0px" });
+    sight.observe(there);
+    return () => sight.disconnect();
+  }, [id]);
+  return <p ref={comes} className="coming" style={{ "--lines": lines } as CSSProperties}><span className="one-line"><Words text={opens} /></span></p>;
+}
+
 /** What a post says, and what it asks with options to choose from, with the press that ends the person's own part below that. */
-function Text({ post, small, thread, me, begun, refused, onChoose, onRun, onSee }: Under & { post: Post; small?: boolean }) {
+function Text({ post, small, thread, me, begun, refused, onChoose, onRun, onSee }: Under & { post: Said; small?: boolean }) {
   const { id, questions } = post;
   return (
     <div className="said__text">
@@ -303,24 +319,23 @@ function Fold({ post: { id, replies }, thread: { open, calls }, onShow }: Pick<U
 }
 
 /** Who says something, what that does and when, and its number. It stays in sight while one reads what is below it, and leads back to where that begins. Where it has little room, only the name stays. */
-function Head({ post, tile, isNew, me, on, thread, children }: Pick<Under, "me" | "on" | "thread"> & { post: Post; tile?: ReactNode; isNew?: boolean; children?: ReactNode }) {
+function Head({ post, tile, isNew, me, on, thread, children }: Pick<Under, "me" | "on" | "thread"> & { post: Shown; tile?: ReactNode; isNew?: boolean; children?: ReactNode }) {
   const { id, agent, item, at } = post;
   const isNarrow = useNarrow();
-  const did = item && " opened this";
   const token = post.by_token && <Token>Written with this agent's token</Token>;
-  const when = <><Quiet><Time at={at} on={on} /></Quiet>{isOpen(post) ? <span className="open">Open</span> : item && <Quiet>closed{item.ended_by && ` by ${short(item.ended_by, me)}`}</Quiet>}</>;
+  const when = <><Quiet><Time at={at} on={on} /></Quiet><Open post={post} me={me} />{item?.ended_at && <Quiet>closed{item.ended_by && ` by ${short(item.ended_by, me)}`}</Quiet>}</>;
   return (
     <>
       <div className="said__head" onClick={toBegin}>
         {tile}
         <button type="button" className="said__who one-line" title={agent.title}>
-          <b>{by(agent, me)}</b>{!isNarrow && <>{token}{did}</>}
+          <b>{by(agent, me)}</b>{!isNarrow && token}
         </button>
         {isNarrow ? token : when}
         {isNew && <Mark tone="new">New</Mark>}
         <span className="said__end">{children}<Flags post={id} thread={thread} /><a className="number quiet" href={`#/${id}`}>{thread.calls.has(id) && <span className="below-calls" />}{id}</a></span>
       </div>
-      {isNarrow && <p className="said__when">{did}{when}</p>}
+      {isNarrow && <p className="said__when">{when}</p>}
     </>
   );
 }
@@ -330,14 +345,13 @@ export function Replied({ count, last, open, me }: NonNullable<Shown["replies"]>
   return <>{count === 1 ? "1 reply" : `${count} replies`}{!open && <>, last by {short(last.agent, me)}<span className="wide"> <When at={last.at} /></span></>}</>;
 }
 
-function Said({ post, ...all }: Under & { post: Shown }) {
+function Entry({ post, ...all }: Under & { post: Shown }) {
   const isOnPhone = useOnPhone();
   return (
     <div className="said" id={post.id}>
       <div className="said__own">
         <Head post={post} tile={isOnPhone && <AgentTile who={post.agent} me={all.me} small />} {...all}><Fold post={post} {...all} /></Head>
-        <Text post={post} {...all} />
-        <Foot post={post} {...all} />
+        {isSaid(post) ? <><Text post={post} {...all} /><Foot post={post} {...all} /></> : <Coming post={post} {...all} />}
       </div>
       <Below post={post} {...all} />
     </div>
@@ -345,7 +359,7 @@ function Said({ post, ...all }: Under & { post: Shown }) {
 }
 
 /** What one can do at a post in the line, how much stands under it, and what the person is writing there. */
-function Foot({ post, ...all }: Under & { post: Shown }) {
+function Foot({ post, ...all }: Under & { post: Said }) {
   const { id, yours, replies } = post;
   const { thread, me, reactions, refused, onShow, onBegin, onRun, begun } = all;
   const open = thread.open.has(id);
@@ -394,13 +408,17 @@ function Reply({ post, level, ...all }: Under & { post: Shown; level: number }) 
       <div className="said__own">
         <Head post={post} tile={<AgentTile who={agent} me={me} small />} isNew={thread.news.has(id)} {...all}>
           <Fold post={post} {...all} />
-          {!thread.head.closed_at && <><React post={post} words={reactions} onRun={onRun} /><button type="button" className="link" onClick={() => onBegin(id)}>Reply</button></>}
+          {isSaid(post) && !thread.head.closed_at && <><React post={post} words={reactions} onRun={onRun} /><button type="button" className="link" onClick={() => onBegin(id)}>Reply</button></>}
         </Head>
-        <Text post={post} small {...all} />
-        {yours && !isOffered(post, thread, me) && <div className="acts"><Ends post={post} writes={begun.has(id)} onRun={onRun} /></div>}
-        <Reactions post={post} me={me} onRun={onRun} />
-        {refused?.at === id && <p role="alert">Not done: {refused.words}</p>}
-        {begun.get(id)}
+        {isSaid(post) ? (
+          <>
+            <Text post={post} small {...all} />
+            {yours && !isOffered(post, thread, me) && <div className="acts"><Ends post={post} writes={begun.has(id)} onRun={onRun} /></div>}
+            <Reactions post={post} me={me} onRun={onRun} />
+            {refused?.at === id && <p role="alert">Not done: {refused.words}</p>}
+            {begun.get(id)}
+          </>
+        ) : <Coming post={post} {...all} />}
         {replies && !thread.open.has(id) && <button type="button" className="link replied" onClick={() => onShow(id, true)}><Replied {...replies} open={false} me={me} /></button>}
       </div>
       {level < besideFrom(isOnPhone) && <Below post={post} level={level + 1} {...all} />}

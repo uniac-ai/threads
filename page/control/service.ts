@@ -1,6 +1,10 @@
 import { keepPreviousData, useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
+import { near } from "../../service/near.mjs";
+import type { Action } from "./actions";
 import { catchUp, connect, isSaved, save, typedAt } from "./drafts";
 import type { Kept, Service } from "./kept";
+import { lineOf } from "./line";
 
 export type Agent = { agent: string; name: string | null; title: string; looked_at: number; listens: boolean; ended: boolean; /** Since when nobody speaks as this one without its token. */ token_at: number | null };
 /** An agent with what it is for, and the one it works for. */
@@ -39,7 +43,7 @@ type Named = { id: string; title: string };
 /** One line of the inbox: its number, for the person alone, the place that it is for, the post that this is about, by what it is called, who did what there, or how much is new there, and how the post says it. */
 export type Note = { number: string; place: string; who: Agent[]; did?: string; at: number; /** It is told to the person by itself, and not only new where they are a member. */ told?: boolean; new?: number; /** The post where it was. */ above?: { id: string; called: string } } & ({ work: Work } | { work?: undefined; thread: Head; heading?: string; text?: string; blocks?: Named[]; /** What it names that ended while it waits. */ over?: { id: string }[] });
 /** What stands for the person: what waits until they ack it or its writer closes it, and what goes once they read or clear it. */
-export type Inbox = { waiting: Note[]; updates: Note[]; /** What they wrote that isn't finished. */ awaited: (Post & { thread: Head })[] };
+export type Inbox = { waiting: Note[]; updates: Note[]; /** What they wrote that isn't finished. */ awaited: (Post & { thread: Head })[]; /** Where they are at work. */ recent: Item[] };
 /** How much is new to the person somewhere, and which posts there wait for them. */
 export type News = { new: number; waiting: string[] };
 export type Found = Head & News;
@@ -52,15 +56,20 @@ export type Listed = { kind: "note"; place: string; who: Agent[]; /** Without on
 /** An agent as each one sees it: how it stands, and its lists by the names that the command has for them. */
 export type Whose = { card: Card; lists: { name: string; count: number; items: Listed[] }[] };
 export type Turn = { thing: string; what: string; agent: Agent; started_at: number; ends_at: number };
-/** A post in its thread: whether the person looks into it at first, and what stands below it. */
-export type Shown = Post & { open: boolean; replies?: { count: number; last: { agent: Agent; at: number } } };
-/** What happened right in a thread, by the name of what did it: who, when, and with which post. */
-export type Happening = { did: "open" | "post" | "describe" | "close"; post: string; at: number; agent: Agent };
+/** A post in its thread, by how it begins and how long it is: whether something in it leads the person into it, and what stands below it. Its words come once one is near. */
+export type Shown = Pick<Post, "id" | "under" | "at" | "agent" | "by_token" | "role" | "item" | "waits" | "yours"> & { opens: string; size: number; open?: boolean; replies?: { count: number; last: { agent: Agent; at: number } } } & Partial<Post>;
+/** Such a post with all that it says. */
+export type Said = Shown & Post;
+export const isSaid = (post: Shown): post is Said => post.text !== undefined;
+/** Whether it is open or waits for somebody. */
+export const isWaiting = ({ item, waits = [] }: Shown) => (!!item && !item.ended_at) || waits.some((one) => !one.ended_at);
+/** Whether it says what its thread is about, or was. */
+export const isAbout = ({ role }: Pick<Post, "role">) => role === "description" || role === "earlier";
 /** A post that the person gave a name. */
 export type Bookmark = { name: string; post: string };
 /** How the person stands at a place: whether they are a member, and what they subscribed to. Somebody `added` them, until they were there. */
 export type Stands = { member: boolean; subscribed: string[]; added?: boolean };
-type Told = { at: number; thread: Head; /** All that there is of it, where that is a work. */ work?: Whole; members: Agent[]; stands: (Stands & { place: string })[]; /** The posts in it that are open or wait for somebody. */ unfinished: { id: string }[]; marks: Bookmark[]; timeline: Happening[]; begin: string; posts: Shown[]; unread: string[]; new: string[] };
+type Told = { at: number; thread: Head; /** All that there is of it, where that is a work. */ work?: Whole; members: Agent[]; stands: (Stands & { place: string })[]; marks: Bookmark[]; begin: string; posts: Shown[]; unread: string[]; new: string[] };
 /** What the person keeps in sight: a thread, or a work with all that is in it. */
 export type Thread = Omit<Told, "thread" | "posts" | "stands" | "unread" | "new"> & {
   head: Head;
@@ -69,7 +78,7 @@ export type Thread = Omit<Told, "thread" | "posts" | "stands" | "unread" | "new"
   /** A post or a step with each that it stands in, but for the whole. */
   upFrom: (place: string) => string[];
   posts: Map<string, Shown>;
-  /** What stands right under it, a step or a post, in time. */
+  /** What stands right under a place, in time. */
   under: Map<string, Shown[]>;
   /** What was new to the person when it came, until they leave. */
   news: Set<string>;
@@ -118,6 +127,9 @@ export function useRead<T>(path: string, subscribed = true) {
   return useQuery({ queryKey: [path], queryFn: () => look<T>(path), placeholderData: keepPreviousData, subscribed });
 }
 
+/** All that one can do. It changes with a release alone, which brings another page. */
+export const useActions = () => useQuery({ queryKey: ["actions"], queryFn: () => look<{ actions: Action[] }>("actions"), staleTime: "static" }).data?.actions;
+
 const pause = (seconds: number) => new Promise((done) => { setTimeout(done, seconds * 1000); });
 
 connect({
@@ -136,16 +148,19 @@ function renew(client: QueryClient) {
   if (isOld() && isSaved() && !client.isMutating()) location.reload();
 }
 
-/** Looks again as soon as anybody wrote anything, or the person on another device, while the page is in sight. What is half written is saved as it goes out of sight. Another page is loaded as this one goes out of sight or comes back. */
+/** What changes as the person reads. */
+const HAS_READ = ["inbox", "thread"];
+
+/** Looks again as soon as anybody wrote anything, or the person read or wrote on another device, while the page is in sight. What comes while it looks waits until it has. What is half written is saved as it goes out of sight. Another page is loaded as this one goes out of sight or comes back. */
 export async function follow(client: QueryClient) {
   document.addEventListener("visibilitychange", () => void (document.hidden ? save() : takeOver(client)).then(() => renew(client)));
   void takeOver(client);
-  for (let last = { since: "", drafts: "" }; ;) {
-    const now = await call<typeof last>("GET", `changes?${new URLSearchParams(last)}&wait=50`).catch(() => ({ since: "", drafts: "" }));
+  for (let last = { since: "", read: "", drafts: "" }; ;) {
+    const now = await call<typeof last>("GET", `changes?${new URLSearchParams(last)}&wait=50`).catch(() => ({ since: "", read: "", drafts: "" }));
     if (document.hidden) await new Promise((seen) => { document.addEventListener("visibilitychange", seen, { once: true }); });
     const isNew = now.since !== last.since || !now.since;
-    if (isNew) void client.invalidateQueries();
     if (isNew || now.drafts !== last.drafts) void takeOver(client);
+    if (isNew || now.read !== last.read) await client.invalidateQueries({ predicate: ({ queryKey: [name] }) => isNew || HAS_READ.includes(name as string) });
     if (!now.since) await pause(5);
     last = now;
   }
@@ -182,22 +197,30 @@ export function useNamed(place: string | null) {
 /** The step of a work that comes first of those that can go on. */
 const underWay = (work?: Whole) => work?.steps.find(isOn)?.id;
 
+/** How many posts one look asks for: those first that the person came to last. */
+const ONCE = 60;
+
 /** The thread or the work that a place is or stands in, with all that is said in it. Of one that is shown already, only what changed is fetched. What stands under a post right in it is shown where the service says so, where one of the person's own is half written, or once they open them, and what stands under a reply until they fold it. A step is open while it is under way, and where one is led to it or something is new there. What comes into sight is read. */
 export function useThread(place: string, isFront: boolean) {
   const client = useQueryClient();
   const queryKey = ["thread", place];
-  const { data, error } = useQuery({
+  /** The posts whose words are to come, and whether somebody is getting them. */
+  const [asked, getting] = [useRef(new Set<string>()).current, useRef(false)];
+  const { data, error, refetch } = useQuery({
     queryKey,
     // One in a tab behind looks again as it comes to the front.
     enabled: isFront,
     gcTime: 0,
-    queryFn: async (): Promise<Thread> => {
-      const { thread: head, posts: came, stands, unread, new: news, ...told } = await look<Told>(`threads/${place}?since=${client.getQueryData<Thread>(queryKey)?.at ?? 0}`);
+    queryFn: async ({ signal }): Promise<Thread> => {
+      const whole = [...asked].slice(-ONCE);
+      const { thread: head, posts: came, stands, unread, new: news, ...told } = await look<Told>(`threads/${place}?${new URLSearchParams({ since: `${client.getQueryData<Thread>(queryKey)?.at ?? 0}`, ...(whole.length && { whole: whole.join() }) })}`);
+      // Another look has begun meanwhile, which asks for the same.
+      signal.throwIfAborted();
+      whole.forEach((one) => asked.delete(one));
       // As it is now, with what the person opened and saw meanwhile.
       const before = client.getQueryData<Thread>(queryKey);
       const posts = new Map([...(before?.posts ?? []), ...came.map((one) => [one.id, one] as const)]);
-      // A work is begun at its top, and not where the first new post stands: its steps say how much is new there.
-      const begin = before?.begin ?? (told.work && !posts.has(place) ? head.id : told.begin);
+      const begin = before?.begin ?? told.begin;
       const above = new Map([told.work, ...allIn(told.work ?? {})].flatMap((whole) => (whole?.steps ?? []).map(({ id }) => [id, whole!.id] as const)));
       const upFrom = (at: string): string[] => (posts.has(at) ? [at, ...upFrom(posts.get(at)!.under)] : above.has(at) ? [at, ...upFrom(above.get(at)!)] : []);
       const [now, led] = [underWay(told.work), before ? undefined : begin];
@@ -217,13 +240,31 @@ export function useThread(place: string, isFront: boolean) {
     if (!data) return;
     client.setQueryData(queryKey, { ...data, open: shown ? new Set([...data.open, post]) : new Set([...data.open].filter((one) => one !== post)) });
   };
+  /** One look after the other, until all that is asked for is there. */
+  const get = async () => {
+    if (getting.current) return;
+    getting.current = true;
+    while (asked.size) if ((await refetch({ cancelRefetch: false })).error) await pause(5);
+    getting.current = false;
+  };
+  /** Gets the words of a post, and of what stands around it where all is open that is open now. */
+  const come = (post: string) => {
+    const now = client.getQueryData<Thread>(queryKey);
+    if (!now) return;
+    const line = lineOf(now).flatMap(({ at }) => (now.posts.has(at) && now.upFrom(at).slice(1).every((one) => now.open.has(one)) ? [now.posts.get(at)!] : []));
+    for (const { id } of near(line, post).filter((one: Shown) => !isSaid(one))) {
+      asked.delete(id);
+      asked.add(id);
+    }
+    void get();
+  };
   /** Opens all that a post stands in, so that it is shown. */
   const uncover = (post: string) => client.setQueryData<Thread>(queryKey, (now) => now && { ...now, open: new Set([...now.open, ...now.upFrom(post).slice(1)]) });
   const see = (post: string) => {
     const now = client.getQueryData<Thread>(queryKey);
     if (now) mark(now, post);
   };
-  return { thread: data, error, show, uncover, see };
+  return { thread: data, error, show, uncover, see, come };
 }
 
 /** What a write says in a thread. */

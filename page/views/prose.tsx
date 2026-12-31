@@ -3,7 +3,7 @@ import { createContext, memo, use, type ComponentProps, type ReactNode } from "r
 import Markdown, { type ExtraProps, type Options } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
-import { firstWords, laidOut } from "../../service/line.mjs";
+import { laidOut } from "../../service/line.mjs";
 import { At } from "./signs";
 
 /** Another website's address, or nothing. One with a user's name in it can begin like one website and lead to another. */
@@ -130,7 +130,5 @@ export function plain(text: string) {
   read(text, { rehypePlugins: [() => (tree: Node) => { found = words(tree); }] });
   return found;
 }
-/** What it says first, for a list. */
-export const beginning = (text: string) => plain(firstWords(text));
 /** Its words alone, for a list. */
 export const Words = memo(({ text }: { text: string }) => plain(text));

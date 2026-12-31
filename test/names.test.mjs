@@ -34,7 +34,7 @@ test('everything is found and called by its number among its kind, wherever it s
   const run = (one, action, at) => does(one, 'POST', '/v1/run', { at, action });
   const write = (one, at, text) => does(one, 'POST', '/v1/write', { at, text });
 
-  const looks = async () => { for (const one of [ada, ben]) for (const path of ['inbox', 'recent', 'works', 'threads', 'places/T201', 'places/W301', 'places/W302', `places/${post}`]) await does(one, 'GET', `/v1/${path}`); };
+  const looks = async () => { for (const one of [ada, ben]) for (const path of ['inbox', 'works', 'threads', 'objects/T201.posts', 'objects/W301', 'objects/W302', `objects/${post}`]) await does(one, 'GET', `/v1/${path}`); };
   await looks();
   assert.deepEqual((await run(ben, '/choose C501 Yes')).did, [`C501 has your choice. ${post} no longer waits for you.`]);
   assert.deepEqual((await write(ada, 'T201', 'Look:\n/show W303\nand W301, W304')).works.map(({ id }) => id), ['W303']);
@@ -59,8 +59,27 @@ test('each kind counts for itself, and a number that has gone stays out of use',
   assert.deepEqual([thread, question], ['T1', 'C1']);
   await between((db) => db.exec("DELETE FROM places WHERE kind = 'W' AND number = 4"));
   await ada.run(undefined, '/WorkCreate {in: "W1", title: "d"}');
-  assert.deepEqual([(await ada.speak('GET', '/v1/works/W1')).steps.map(({ id }) => id), await ada.open()], [['W2', 'W3', 'W5'], 'T2']);
-  // A number that something has by another way isn't given a second time either.
-  await between((db) => db.exec("INSERT INTO places VALUES (99, 1, 5, 'W', 6)"));
-  assert.equal((await ada.run(undefined, '/WorkCreate {title: "e"}')).works[0].id, 'W7');
+  assert.deepEqual([(await ada.speak('GET', '/v1/objects/W1').then(({ card }) => card)).steps.map(({ id }) => id), await ada.open()], [['W2', 'W3', 'W5'], 'T2']);
+});
+
+test('each post keeps the number that it has, and the next one comes behind all that there ever were, also those that are gone', async (t) => {
+  const { ada, ben, thread, post, between } = await made(t);
+  const removed = await ada.post(thread, 'Not for here.');
+  await ada.run(removed, '/remove It belongs elsewhere');
+  const gone = await ben.post(thread, 'It is the last one.');
+  const all = async () => (await ada.speak('GET', `/v1/objects/${thread}.posts:first`)).lists[0].items.map(({ id, text }) => `${id} ${text}`);
+  // Before, the number of a post was its place in the row of all.
+  let kept;
+  await between((db) => {
+    db.exec("UPDATE places SET number = -id WHERE kind = 'P'; UPDATE places SET number = id WHERE kind = 'P'; DELETE FROM numbers WHERE kind = 'P'; PRAGMA user_version = 30");
+    kept = db.prepare("SELECT kind || number AS name FROM places WHERE kind = 'P' ORDER BY id").all().map(({ name }) => name);
+    db.exec('DELETE FROM places WHERE id = (SELECT max(id) FROM places)');
+  });
+  const last = kept.pop();
+  assert.deepEqual([kept, last, await all()], [['P2', 'P7', 'P9'], 'P10', ['P2 How it stands.', 'P9 Removed by A1: It belongs elsewhere']]);
+  await assert.rejects(ada.speak('GET', `/v1/objects/${last}`), ({ message }) => message.startsWith('There is no thread, post or work "P10"'));
+  // What else is made takes no number from them.
+  await ada.run(undefined, '/WorkCreate {title: "Another one", steps: ["a"]}');
+  assert.deepEqual([await ada.post(thread, 'And now?'), await ada.open(), await ben.post(thread, 'Now.')], ['P11', 'T2', 'P13']);
+  assert.deepEqual([post, gone], ['P2', 'P4'], 'as they are called from the start of a new database');
 });

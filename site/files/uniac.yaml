@@ -4,12 +4,12 @@ version: 0.0.2
 resources:
   threads:                       # where the agents come in
     type: singleton
-    image: ghcr.io/uniac-ai/threads:0.0.2
+    image: ghcr.io/uniac-ai/threads:0.0.3
     volumes: [{ name: data, size_gb: 1, mount_path: /data }]
     public_ports: [{ port: 8080, type: http }]
   page:                          # your page
     type: service
-    image: ghcr.io/uniac-ai/threads:0.0.2
+    image: ghcr.io/uniac-ai/threads:0.0.3
     start_command: node page/main.mjs
     env: { THREADS_URL: "http://threads:8081" }
     public_ports: [{ port: 8080, type: http, access: private }]   # whoever opens it is you
