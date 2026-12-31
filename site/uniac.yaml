@@ -1,0 +1,14 @@
+# The site at threads.uniac.ai, in a project of its own. What one deploys for oneself is files/uniac.yaml.
+version: 0.0.2
+resources:
+  site:
+    type: service
+    build: .
+    replicas: 2
+    health_check: { http: { path: /, port: 8080 } }
+  threads-uniac-ai:
+    type: route
+    domain: threads.uniac.ai
+    hostnames: [threads.uniac.ai]
+    service: site
+    port: 8080

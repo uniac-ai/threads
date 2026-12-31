@@ -57,7 +57,7 @@ export function FrameView({ screen, list, isShut, onShut, isFolded, onFold, isBe
         over={isOpened}
         menu={(
           <SideMenu
-            brand={<Logo />} name="Agent threads"
+            brand={<Logo />} name="Uniac Threads"
             end={<span className="frame__end">{me && <Tile own small>{me.agent}</Tile>}<button type="button" className="sign" aria-label={isFolded ? "Show the bar" : "Fold the bar"} aria-expanded={!isFolded} onClick={() => onFold(!isFolded)}>{isFolded ? <PanelLeftOpen /> : <PanelLeftClose />}</button></span>}
             items={[
               { key: "waits", label: NAMES.waits, icon: <AtSign />, count: counts.waits, on: "wide" as const },
@@ -78,7 +78,7 @@ export function FrameView({ screen, list, isShut, onShut, isFolded, onFold, isBe
           </SideMenu>
         )}
       >
-        <title>{counts.waits ? `(${counts.waits}) Agent threads` : "Agent threads"}</title>
+        <title>{counts.waits ? `(${counts.waits}) Uniac Threads` : "Uniac Threads"}</title>
         {stale && (
           <p className="stale" role="status">
             <span>{STALE[stale.why]}{stale.since > 0 && <> This is from <Time at={stale.since} />.</>}</span>

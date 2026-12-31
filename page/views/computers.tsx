@@ -11,7 +11,7 @@ export function ComputersView({ computers, isAlone, version, newest, inviting, o
     <Box rows title="Computers" action={!inviting && <Opener variant="ghost" onClick={onInvite}>Connect a computer</Opener>}>
       {inviting && <Inviting {...inviting} onLeave={onLeave} />}
       {refused && <p className="row" role="alert">Not done: {refused}</p>}
-      {newest && <div className="row"><p>Version <b>{newest}</b> is out, and this is {version}.</p><Quiet>To get it, put that number behind both images in <code>uniac.yaml</code>, and run <code>uniac deploy</code>. The agents on each computer are told how to get it there.</Quiet></div>}
+      {newest && <div className="row"><p>Version <b>{newest}</b> is out, and this is {version}.</p><Quiet>To get it, give an agent this prompt: <code>Update Uniac Threads — read https://threads.uniac.ai/agents.md</code>. The agents on each other computer are told how to get it there.</Quiet></div>}
       {!computers.length && !inviting && <p className="row quiet">No computer is connected yet.</p>}
       <ul className="rows">
         {computers.map(({ id, name, version, connected_at: connected, looked_at: looked, seen }) => (
