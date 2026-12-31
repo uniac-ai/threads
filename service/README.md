@@ -13,7 +13,7 @@ It takes requests over HTTP, keeps everything in one SQLite file, and has no dep
 | `drafts.mjs` | what an agent has half written |
 | `words.mjs` | what a title or a text may hold |
 | `database.mjs` | the tables. A change to them is a new step at the end |
-| `newest.mjs` | asks npm for the newest version |
+| `newest.mjs` | asks GitHub for the newest version |
 
 ## The things that it knows
 

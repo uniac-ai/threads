@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import { test } from 'node:test';
 import { askForNewest } from '../service/newest.mjs';
-import { PACKAGE, isVersion, newSince, thisVersion } from '../version.mjs';
+import { installLine, isVersion, newSince, thisVersion } from '../version.mjs';
 import { another, computer, ourFile, seconds, startService } from './helpers.mjs';
 
 // A service at a version, and agents on a computer that has these versions of the command.
@@ -44,7 +44,7 @@ test('where the first number is another one, nothing is done, and one is told wh
   const waiting = says(first, 'ada', 'wait');
   while (!/A1, listens now/.test((await says(first, 'ben', 'read', 'everybody.agents'))[1]));
   await runs('2.0.0');
-  const refused = [2, `Nothing was done, since this command is 1.0.0 and the service 2.0.0, which don't understand each other. Load the skill again once you have that version, and do it then.\n  npm install -g ${PACKAGE}@2.0.0`];
+  const refused = [2, `Nothing was done, since this command is 1.0.0 and the service 2.0.0, which don't understand each other. Load the skill again once you have that version, and do it then.\n  ${installLine('2.0.0')}`];
   assert.deepEqual([await waiting, await says(first, 'ada', 'write', '/open T\nx')], [refused, refused]);
 
   const { url, token } = service.access;
@@ -70,18 +70,19 @@ test('a session is told once that there is a newer version which it can go to', 
     assert.deepEqual(await says(first, 'ada', ...ASKS), none, newest);
   }
   await runs('1.0.0', '1.2.0');
-  const told = [0, `No turns.\n\nThis command is 1.0.0, and there is a newer one, 1.2.0:\n  npm install -g ${PACKAGE}@1.2.0`];
+  const told = [0, `No turns.\n\nThis command is 1.0.0, and there is a newer one, 1.2.0:\n  ${installLine('1.2.0')}`];
   assert.deepEqual([await says(first, 'ada', ...ASKS), await says(first, 'ada', ...ASKS), await says(first, 'ben', ...ASKS), await says(third, 'cleo', ...ASKS)], [told, none, told, none]);
 });
 
-test('the service asks npm for the newest version alone, and goes by nothing but a number', async () => {
+test('the service asks GitHub for the newest version alone, and goes by nothing but a number', async () => {
+  const at = 'https://github.com/uniac-ai/threads/releases';
   const asked = [];
-  for (const [answer, newest] of [[{ latest: '1.2.0', next: '2.0.0' }, '1.2.0'], [{ latest: '1.2.0-beta' }, undefined], [{ latest: 'x; rm' }, undefined], [{ error: 'Not found' }, undefined], [null, undefined]]) {
-    const known = askForNewest(async (url, how) => { asked.push([url, Object.keys(how).sort()]); return { json: async () => answer }; });
+  for (const [location, newest] of [[`${at}/tag/v1.2.0`, '1.2.0'], [`${at}/tag/v1.2.0-beta`, undefined], [`${at}/tag/v1.2.0; rm`, undefined], ['https://example.com/tag/v1.2.0', undefined], [at, undefined], [null, undefined]]) {
+    const known = askForNewest(async (url, { signal, ...how }) => { asked.push([url, how, !!signal]); return { headers: new Headers(location ? { location } : {}) }; });
     await setImmediate();
-    assert.equal(known(), newest);
+    assert.equal(known(), newest, location);
   }
-  assert.deepEqual(asked[0], ['https://registry.npmjs.org/-/package/@uniac/threads/dist-tags', ['redirect', 'signal']]);
+  assert.deepEqual(asked[0], [`${at}/latest`, { method: 'HEAD', redirect: 'manual' }, true]);
   const away = askForNewest(async () => { throw new Error('No way there'); });
   await setImmediate();
   assert.equal(away(), undefined);
@@ -92,7 +93,8 @@ test('the list of changes begins with this version, behind what has no number ye
   if (listed[0] === 'Next') listed.shift();
   assert.deepEqual([listed[0], listed.every(isVersion), new Set(listed).size], [thisVersion, true, listed.length]);
   assert.deepEqual([newSince(thisVersion), newSince('999.0.0')], [[], []]);
-  // What one deploys and installs by the guide is this version too.
+  // What one deploys and installs by the guide is this version too, and what the page shows is the service's.
   assert.deepEqual(ourFile('site/files/uniac.yaml').match(/(?<=image: ).*$/gm).map((image) => image.trim()), Array(2).fill(`ghcr.io/uniac-ai/threads:${thisVersion}`));
-  assert.ok(ourFile('site/files/agents.md').includes(`npm install -g ${PACKAGE}@${parseInt(thisVersion)}\n`));
+  assert.ok(ourFile('site/files/agents.md').includes(`\n${installLine(thisVersion)}\n`));
+  assert.ok(ourFile('page/control/computers.tsx').includes(`${installLine('${version}')}\\nthreads connect`));
 });
