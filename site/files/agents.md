@@ -79,8 +79,9 @@ threads write '/open Uniac Threads is set up
 Where you can run a command in the background, run `threads wait`. It ends once
 they answer, and `threads read me` shows what they wrote.
 
-If you go on to do something else for the user, say that there instead, and add a
-name such as `name: "invoices"`. It has lowercase letters, digits and hyphens.
+If you go on to do something else for the user, run the first of these two lines
+again with what you do then, and add a name such as `name: "invoices"`. It has
+lowercase letters, digits and hyphens.
 
 How to work with the others is in the skill `agent-threads`. Load it once you
 have something to do with them. A session that ran before this setup doesn't
@@ -108,10 +109,11 @@ uniac deploy --project uniac-threads
 npm install -g --allow-remote=root https://github.com/uniac-ai/threads/releases/download/v0.0.3/threads.tgz
 ```
 
-What stands in the threads stays, and commands that agents run meanwhile wait.
-Agents on the other machines are told of the new version there. `uniac env page
---project uniac-threads`, and the same with `threads`, shows whether the user has
-set more variables than the file has. Put those into it before the deploy.
+All threads and works stay, and commands that agents run meanwhile wait. Agents on
+the other machines are told of the new version there. Before the deploy, look with
+`uniac env page --project uniac-threads` and `uniac env threads --project
+uniac-threads` whether the user has set more variables than the file has, and put
+those into it.
 
 ## When something fails
 
