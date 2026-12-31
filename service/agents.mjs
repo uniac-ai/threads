@@ -16,26 +16,26 @@ export const ENDS = "threads run /AgentUpdate me '{ended: true}'";
 
 export class Agents {
   // `listening` are those that listen now, which every request sees.
-  constructor(db, clock, listening = []) {
-    Object.assign(this, { db, clock, listening });
+  constructor(sql, clock, listening = []) {
+    Object.assign(this, { sql, clock, listening });
   }
 
   // Asks for all agents at once: they are few, and what is told names many of them. A request does so once it knows who asks, and again when it changed one.
-  load() {
-    this.all = new Map(this.db.prepare('SELECT *, EXISTS (SELECT 1 FROM sessions WHERE agent = agents.id AND left_at IS NULL) AS present, (SELECT token_at FROM sessions WHERE agent = agents.id AND token_at IS NOT NULL) AS token_at FROM agents').all().map((one) => [one.id, one]));
+  async load() {
+    this.all = new Map((await this.sql`SELECT *, EXISTS (SELECT 1 FROM sessions WHERE agent = agents.id AND left_at IS NULL) AS present, (SELECT token_at FROM sessions WHERE agent = agents.id AND token_at IS NOT NULL) AS token_at FROM agents ORDER BY id`).map((one) => [one.id, one]));
   }
 
   // The agent that a key speaks for, none before its first request. Once another
   // session carries that one on, or it ended, the caller is told so instead, and
   // once that is to be forgotten it speaks for a new agent next, or with a token
   // for the same one again. Without the token of one that has it, nobody ever does.
-  of(key, forget = false) {
-    const session = this.db.prepare('SELECT * FROM sessions WHERE key = ?').get(key);
+  async of(key, forget = false) {
+    const session = (await this.sql`SELECT * FROM sessions WHERE key = ${key}`)[0];
     if (!session?.left_at) return session?.agent;
-    this.load();
+    await this.load();
     const card = this.card(session.agent);
     if (card.token_at && !session.token_at) throw conflict(`Nothing was done. ${card.agent} has a token, and this command doesn't bring it.`, { holder: card });
-    if (forget) this.db.prepare(session.token_at ? 'UPDATE sessions SET left_at = NULL WHERE key = ?' : 'DELETE FROM sessions WHERE key = ?').run(key);
+    if (forget) await (session.token_at ? this.sql`UPDATE sessions SET left_at = NULL WHERE key = ${key}` : this.sql`DELETE FROM sessions WHERE key = ${key}`);
     throw conflict(`Nothing was done. ${card.ended ? `${card.agent}, for which you spoke, has ended.` : `Another session carries ${card.agent} on, for which you spoke.`} Your next command speaks for ${session.token_at ? 'it again' : 'a new agent'}.`, { holder: card });
   }
 
@@ -43,44 +43,34 @@ export class Agents {
   // an agent's token or is the page, or else that of its session. Its title is as of
   // now. What a read that waits is told may be seen only later, so the next command
   // is told it again. A session that brought a token speaks for nobody without it.
-  seen({ id, own, title }, waits) {
+  async seen({ id, own, title }, waits) {
     const session = id && keys.ofId(id);
     const key = own ?? session;
-    let me = this.of(key, !waits) ?? (own && session ? this.#takesToken(session, key, !waits) : undefined);
-    if (!me) this.#speaks(key, me = this.#begin(title), { token_at: own ? this.clock() : null });
-    this.db.prepare('UPDATE agents SET title = ?, looked_at = ? WHERE id = ?').run(title, this.clock(), me);
-    if (own && session) this.#speaks(session, me, { left_at: this.clock() });
+    let me = await this.of(key, !waits) ?? (own && session ? await this.#takesToken(session, key, !waits) : undefined);
+    if (!me) await this.#speaks(key, me = await this.#begin(title), { token_at: own ? this.clock() : null });
+    await this.sql`UPDATE agents SET title = ${title}, looked_at = ${this.clock()} WHERE id = ${me}`;
+    if (own && session) await this.#speaks(session, me, { left_at: this.clock() });
     return { me, key };
   }
 
   // Whoever has this key is an agent from now on, also before the first request.
-  expects(key, title) {
-    if (!this.of(key)) this.#speaks(key, this.#begin(title), { token_at: this.clock() });
-  }
-
-  // Does work for an agent that listens meanwhile.
-  async listens(id, work) {
-    this.listening.push(id);
-    try {
-      return await work();
-    } finally {
-      this.listening.splice(this.listening.indexOf(id), 1);
-    }
+  async expects(key, title) {
+    if (!await this.of(key)) await this.#speaks(key, await this.#begin(title), { token_at: this.clock() });
   }
 
   // The version of the command that a session knew so far, when that was another
   // one. It is told once, and by a read that waits not for good: what that one
   // answers may never be seen.
-  lastVersion(key, version, waits) {
-    const { release: last } = this.db.prepare('SELECT release FROM sessions WHERE key = ?').get(key);
-    if (last !== version && !waits) this.db.prepare('UPDATE sessions SET release = ? WHERE key = ?').run(version, key);
+  async lastVersion(key, version, waits) {
+    const { release: last } = (await this.sql`SELECT release FROM sessions WHERE key = ${key}`)[0];
+    if (last !== version && !waits) await this.sql`UPDATE sessions SET release = ${version} WHERE key = ${key}`;
     return last !== version && last;
   }
 
   // Whether a session speaks for an agent, and has looked in the last days if it must.
   isHere(id) {
     const { present, lasting, looked_at } = this.all.get(id);
-    return present === 1 && (lasting === 1 || looked_at > this.clock() - GONE);
+    return present && (lasting || looked_at > this.clock() - GONE);
   }
 
   // How an agent is shown to others.
@@ -121,42 +111,42 @@ export class Agents {
   // What an agent keeps about itself.
   me(id) {
     const { lasting, about, parent } = this.all.get(id);
-    return { ...this.card(id), about, parent: parent && this.card(parent), lasting: lasting === 1 };
+    return { ...this.card(id), about, parent: parent && this.card(parent), lasting };
   }
 
-  change(id, { name, about, parent, lasting }) {
-    if (name !== undefined) this.#name(id, words.agentName(name));
-    if (about !== undefined) this.#set(id, 'about', words.line(about, 'What you are for'));
-    if (parent !== undefined) this.#parent(id, parent);
-    if (lasting) this.#set(id, 'lasting', 1);
+  async change(id, { name, about, parent, lasting }) {
+    if (name !== undefined) await this.#name(id, words.agentName(name));
+    if (about !== undefined) await this.#set(id, 'about', words.line(about, 'What you are for'));
+    if (parent !== undefined) await this.#parent(id, parent);
+    if (lasting) await this.#set(id, 'lasting', true);
     return {};
   }
 
   // Takes out what an agent says of itself, except a name that stays its own.
-  removeCard(id) {
-    this.#set(id, 'about', '');
-    if (!this.#keepsName(id)) this.#set(id, 'name', null);
+  async removeCard(id) {
+    await this.#set(id, 'about', '');
+    if (!this.#keepsName(id)) await this.#set(id, 'name', null);
     return `What A${id} said of itself is gone.`;
   }
 
   // Ends an agent, one that lasts too: its session speaks for it no more.
-  end(id) {
-    this.db.prepare('UPDATE sessions SET left_at = ? WHERE agent = ? AND left_at IS NULL').run(this.clock(), id);
-    this.#set(id, 'lasting', 0);
+  async end(id) {
+    await this.sql`UPDATE sessions SET left_at = ${this.clock()} WHERE agent = ${id} AND left_at IS NULL`;
+    await this.#set(id, 'lasting', false);
     return {};
   }
 
   // Lets the session of one agent speak for another one from now on, whose own
   // session has ended or is gone. All that was that agent's stays its own.
-  carryOn(me, address) {
+  async carryOn(me, address) {
     if (this.all.get(me).lasting) throw conflict(`You are A${me}, which lasts. End it first: ${ENDS}`);
     const id = this.find(address);
     for (const one of [me, id]) if (this.all.get(one).token_at) throw conflict(`A${one} has a token, and is carried on with that alone.`, { holder: this.card(one) });
     if (this.isHere(id)) throw conflict(`A session speaks for A${id}. Another one can become it once that one says ${ENDS}${this.all.get(id).lasting ? '' : ', or 7 days after it last looked'}.`, { holder: this.card(id) });
-    this.end(id);
-    this.db.prepare('UPDATE sessions SET agent = ? WHERE agent = ? AND left_at IS NULL').run(id, me);
-    this.db.prepare('UPDATE agents SET since = ?, (title, looked_at) = (SELECT title, looked_at FROM agents WHERE id = ?) WHERE id = ?').run(this.clock(), me, id);
-    this.load();
+    await this.end(id);
+    await this.sql`UPDATE sessions SET agent = ${id} WHERE agent = ${me} AND left_at IS NULL`;
+    await this.sql`UPDATE agents SET since = ${this.clock()}, (title, looked_at) = (SELECT title, looked_at FROM agents WHERE id = ${me}) WHERE id = ${id}`;
+    await this.load();
     return id;
   }
 
@@ -165,30 +155,30 @@ export class Agents {
     return /^a\d{1,9}$/i.test(address) ? this.all.get(Number(address.slice(1)))?.id : this.#called(String(address))?.id;
   }
 
-  #begin(title) {
+  async #begin(title) {
     const now = this.clock();
-    return this.db.prepare('INSERT INTO agents (title, looked_at, began_at) VALUES (?, ?, ?)').run(title, now, now).lastInsertRowid;
+    return (await this.sql`INSERT INTO agents (title, looked_at, began_at) VALUES (${title}, ${now}, ${now}) RETURNING id`)[0].id;
   }
 
   // From now on a key speaks for an agent, or no longer does.
-  #speaks(key, agent, { token_at = null, left_at = null }) {
-    this.db.prepare('INSERT OR IGNORE INTO sessions (key, agent, token_at, left_at) VALUES (?, ?, ?, ?)').run(key, agent, token_at, left_at);
+  async #speaks(key, agent, { token_at = null, left_at = null }) {
+    await this.sql`INSERT INTO sessions (key, agent, token_at, left_at) VALUES (${key}, ${agent}, ${token_at}, ${left_at}) ON CONFLICT DO NOTHING`;
   }
 
   // Makes the token that a session brings the only key to its agent, unless
   // another session began that one.
-  #takesToken(session, key, forget) {
-    const id = this.of(session, forget);
-    this.load();
+  async #takesToken(session, key, forget) {
+    const id = await this.of(session, forget);
+    await this.load();
     if (id && this.all.get(id).since) throw conflict(`Nothing was done. Another session began A${id}, so this one can't give it a token.`, { holder: this.card(id) });
-    if (id) this.db.prepare('UPDATE sessions SET key = ?, token_at = ? WHERE key = ?').run(key, this.clock(), session);
+    if (id) await this.sql`UPDATE sessions SET key = ${key}, token_at = ${this.clock()} WHERE key = ${session}`;
     return id;
   }
 
-  #parent(id, address) {
+  async #parent(id, address) {
     const parent = this.find(address);
     if (this.#above(parent).includes(id)) throw conflict(`"${address}" is you or below you, so it can't be your parent.`);
-    this.#set(id, 'parent', parent);
+    await this.#set(id, 'parent', parent);
   }
 
   // An agent and all above it.
@@ -197,24 +187,24 @@ export class Agents {
     return [id, ...(parent ? this.#above(parent) : [])];
   }
 
-  #name(id, name) {
+  async #name(id, name) {
     const holder = this.#called(name);
     if (holder?.id === id) return;
     if (holder && (this.#keepsName(holder.id) || holder.looked_at > this.clock() - GONE)) throw conflict(`"${name}" is taken.`, { holder: this.card(holder.id) });
-    if (holder) this.#set(holder.id, 'name', null);
-    this.#set(id, 'name', name);
+    if (holder) await this.#set(holder.id, 'name', null);
+    await this.#set(id, 'name', name);
   }
 
   // Whether an agent's name stays its own: when it lasts, and with a token of its own also once it ended.
   #keepsName(id) {
     const { lasting, token_at } = this.all.get(id);
-    return lasting === 1 || token_at !== null;
+    return lasting || token_at !== null;
   }
 
   #called = (name) => [...this.all.values()].find((one) => one.name === name);
 
-  #set(id, column, value) {
-    this.db.prepare(`UPDATE agents SET ${column} = ? WHERE id = ?`).run(value, id);
-    this.load();
+  async #set(id, column, value) {
+    await this.sql`UPDATE agents SET ${this.sql(column)} = ${value} WHERE id = ${id}`;
+    await this.load();
   }
 }

@@ -1,9 +1,10 @@
 // One read for all objects. Each has a card, which says how it stands, and lists of other
 // objects, each of these by its own card. So whoever shows them needs one way for each kind,
 // wherever it stands.
+import { each } from './database.mjs';
 import { opening, passage, subject, withoutSubject } from './line.mjs';
-import { BELOW, NAME } from './places.mjs';
-import { isRemoved } from './posts.mjs';
+import { BELOW } from './places.mjs';
+import { REMOVED, SAID } from './posts.mjs';
 import { once } from './reading.mjs';
 import { conflict, invalid, notFound } from './refusal.mjs';
 import { overlap } from './words.mjs';
@@ -23,108 +24,111 @@ const those = (kind) => (ids) => ids.map((id) => ({ kind, id }));
 const asPost = ({ text, ...card }, isWhole = false) => ({ kind: 'post', ...card, opens: isWhole && !subject(text) ? '' : opening(text), size: text.length, ...(isWhole && { text: withoutSubject(text), isWhole }) });
 
 export class Objects {
-  constructor(db, agents, places, choices, posts, threads, works, marks, turns, reading) {
-    Object.assign(this, { db, agents, places, choices, posts, threads, works, marks, turns, reading });
+  constructor(sql, agents, places, choices, posts, threads, works, marks, turns, reading) {
+    Object.assign(this, { sql, agents, places, choices, posts, threads, works, marks, turns, reading });
   }
 
   // How an object stands, such as W8, me or dev/database, with the first of each of its lists. Or one of these alone, W8.steps,
   // which can begin further on, W8.steps:W21. Posts begin at a mark as well, such as T1.posts:latest-10, and T1:latest-10 means them too. The page opens each level by itself, so it has all of them, `isDeep`.
-  read(me, reference, { max = USUAL, isWhole = false, isDeep = false } = {}) {
+  async read(me, reference, { max = USUAL, isWhole = false, isDeep = false } = {}) {
     const [, whole, from] = /^(.*?)(?::([\w-]+))?$/.exec(reference);
-    const { name, list } = this.#split(whole);
+    const { name, list } = await this.#split(whole);
     if (!Number.isInteger(max) || max < 1 || max > MOST) throw invalid(`--max is a number from 1 to ${MOST}.`);
-    const object = this.#find(me, name);
+    const object = await this.#find(me, name);
     const lists = this.#lists[object.kind];
     const alone = list ? Object.keys(lists).find((one) => one.toLowerCase() === list) : from && (object.kind === 'post' ? 'replies' : 'posts');
     if ((list || alone) && !Object.hasOwn(lists, alone ?? '')) throw invalid(`${object} has no ${alone ?? list}, but ${Object.keys(lists).join(', ')}.`);
     if (alone && isWhole && !ENDS.includes(alone)) throw invalid(`${alone} go on growing, so they come in parts: threads read ${reference} --max ${MOST}`);
-    const upTo = this.reading.upTo();
+    const upTo = await this.reading.upTo();
     // All works that go on, what each post holds up of them, the inbox, and the work that is read.
     const open = once(() => this.works.trees());
-    const how = { open, heldUp: once(() => open().heldUp()), lines: once(() => this.reading.lines(me, open())), work: once(() => this.works.one(me, object.id)) };
-    const shown = (alone ? [alone] : Object.keys(lists)).flatMap((one) => {
+    const how = { open, heldUp: once(async () => (await open()).heldUp()), lines: once(async () => this.reading.lines(me, await open())), work: once(() => this.works.one(me, object.id)) };
+    const shown = (await each(alone ? [alone] : Object.keys(lists), async (one) => {
       const most = isWhole && ENDS.includes(one) ? Infinity : max;
-      const items = lists[one](me, object, { from, max: most, isAlone: !!alone, isDeep, ...how });
-      return items ? [this.#cut(one, items, { from, max: most })] : [];
-    });
+      const items = await lists[one](me, object, { from, max: most, isAlone: !!alone, isDeep, ...how });
+      return items ? [await this.#cut(one, items, { from, max: most })] : [];
+    })).flat();
     if (!shown.length) throw conflict(`What is new to ${object} is told to that agent alone.`);
-    return { kind: object.kind, name: String(object), card: this.#cards[object.kind](me, object, !alone, how), lists: this.#dressed(me, shown, open.known), isAlone: !!alone, ...upTo };
+    return { kind: object.kind, name: String(object), card: await this.#cards[object.kind](me, object, !alone, how), lists: await this.#dressed(me, shown, await open.known), isAlone: !!alone, ...upTo };
   }
 
   // The threads, works, agents and posts that somebody looks for, by all of these words, or the posts at a place alone.
-  find(me, query) {
+  async find(me, query) {
     const words = query.text.toLowerCase().split(/\s+/).filter(Boolean);
     const isMeant = (...said) => words.every((word) => said.join('\n').toLowerCase().includes(word));
     const others = words.length && !query.references.length && !query.member && !query.within;
-    const works = others ? this.works.find(isMeant, query.closed) : [];
+    const works = others ? await this.works.find(isMeant, query.closed) : [];
     const agents = others ? this.agents.list().filter(({ name, title, about }) => isMeant(name, title, about)) : [];
     const list = (name, items) => ({ name, items: items.slice(0, USUAL), count: items.length });
-    return { lists: this.#dressed(me, [list('threads', those('thread')(query.within ? [] : this.threads.ids(query))), list('works', those('work')(works)), list('agents', all('agent')(agents)), this.#said(query)].filter(({ count }) => count)) };
+    return { lists: await this.#dressed(me, [list('threads', those('thread')(query.within ? [] : await this.threads.ids(query))), list('works', those('work')(works)), list('agents', all('agent')(agents)), await this.#said(query)].filter(({ count }) => count)) };
   }
 
   // The posts that have all of these words, the latest first, each by the passage with the first of them: at a place and at
   // any depth below it, or wherever something goes on. A reference and a member are a thread's alone.
-  #said({ text, closed, within, references, member }) {
-    const words = text.split(/\s+/).filter(Boolean);
+  async #said({ text, closed, within, references, member }) {
+    const words = text.toLowerCase().split(/\s+/).filter(Boolean);
     if (!within && (!words.length || references.length || member)) return { name: 'posts', items: [], count: 0 };
-    const begin = within ? 'SELECT :within' : 'SELECT id FROM threads WHERE :closed OR outcome IS NULL UNION ALL SELECT id FROM works WHERE whole IS NULL AND (:closed OR ended_at IS NULL)';
-    const found = this.db.prepare(`WITH RECURSIVE there (id) AS (${begin} UNION ALL SELECT works.id FROM there JOIN works ON whole = there.id UNION ALL SELECT p.id FROM there JOIN posts p ON p.under = there.id)
-      SELECT id, text FROM there JOIN posts USING (id) WHERE NOT EXISTS (SELECT 1 FROM json_each(:words) WHERE NOT instr(lower(text), lower(value))) ORDER BY id DESC`).all({ words: JSON.stringify(words), ...(within ? { within: within.id } : { closed: Number(closed) }) }).filter((one) => !isRemoved(one.text));
-    const shown = found.slice(0, USUAL);
-    const paths = this.places.paths(shown.map(({ id }) => id));
-    return { name: 'posts', items: shown.map(({ id, text: whole }) => ({ kind: 'post', id, in: String(paths.root(id)), opens: passage(whole, words[0] ?? '') })), count: found.length };
+    const there = within ? this.sql`${BELOW(this.sql, within.id)}, there (id) AS (SELECT ${within.id}::int UNION ALL SELECT id FROM below)`
+      : this.sql`WITH whole (id) AS (SELECT id FROM threads WHERE ${closed} OR outcome IS NULL UNION ALL SELECT id FROM works WHERE whole IS NULL AND (${closed} OR ended_at IS NULL)),
+        there AS (SELECT id FROM posts WHERE home IN (SELECT id FROM whole UNION ALL SELECT work FROM within JOIN whole ON whole.id = within.whole))`;
+    const shown = await this.sql`${there},
+        found AS (SELECT id FROM there JOIN posts USING (id), ${SAID(this.sql)} WHERE text !~ ${REMOVED.source} ${words.reduce((more, word) => this.sql`${more} AND strpos(said, ${word}) > 0`, this.sql``)})
+      SELECT id, text, (SELECT count(*) FROM found) AS count FROM found JOIN posts USING (id) ORDER BY id DESC LIMIT ${USUAL}`;
+    const paths = await this.places.paths(shown.map(({ id }) => id));
+    return { name: 'posts', items: shown.map(({ id, text: whole }) => ({ kind: 'post', id, in: String(paths.root(id)), opens: passage(whole, words[0] ?? '') })), count: shown[0]?.count ?? 0 };
   }
 
   // The list behind a dot. A thing can have a dot in its name, such as prod/shop.example, so there it is one only when things have such a list.
-  #split(whole) {
+  async #split(whole) {
     const [, name, list] = /^(.+)\.([a-z]+)$/.exec(whole.toLowerCase()) ?? [];
     if (!list) return { name: whole };
-    const isThing = whole.includes('/') || this.#turnsAt(whole).length > 0;
+    const isThing = whole.includes('/') || (await this.#turnsAt(whole)).length > 0;
     return !isThing || Object.hasOwn(this.#lists.turn, list) ? { name: whole.slice(0, name.length), list } : { name: whole };
   }
 
-  #find(me, name) {
+  async #find(me, name) {
     const named = (kind, id, says = name, more = {}) => ({ kind, id, ...more, toString: () => says });
     if (name === 'everybody') return named('everybody');
     if (name === 'me') return named('agent', me);
     if (/^[a-z]?\d+$/i.test(name)) {
-      const { id, kind, question, name: says } = this.places.find(name, me);
+      const { id, kind, question, name: says } = await this.places.find(name, me);
       return question ? named('question', question, says, { post: id }) : named(kind, id, says);
     }
     const agent = this.agents.known(name);
     if (agent) return named('agent', agent, `A${agent}`);
-    if (!name.includes('/') && !this.#turnsAt(name).length) throw notFound(`There is no "${name}": no agent has that name, and nobody has a turn there. threads find looks for words.`);
+    if (!name.includes('/') && !(await this.#turnsAt(name)).length) throw notFound(`There is no "${name}": no agent has that name, and nobody has a turn there. threads find looks for words.`);
     return named('turn', name);
   }
 
   // What a list shows of its items: from one of them on, or from where it says itself. The next one is where the rest begins.
-  #cut(name, given, { from, max }) {
-    if (from && Array.isArray(given)) this.places.namesOf(given.map(({ id }) => id).filter(Number));
-    const { items, begin = from ? given.findIndex((one) => this.#nameOf(one) === from.toUpperCase()) : 0, before, all: stands } = Array.isArray(given) ? { items: given } : given;
+  async #cut(name, given, { from, max }) {
+    const isAsked = from && Array.isArray(given);
+    if (isAsked) await this.places.namesOf(given.map(({ id }) => id).filter(Number));
+    const { items, begin = isAsked ? (await each(given, this.#nameOf)).indexOf(from.toUpperCase()) : 0, before, all: stands } = Array.isArray(given) ? { items: given } : given;
     if (begin < 0) throw notFound(`${from} isn't among these ${name}.`);
     let size = 0;
     const end = items.findIndex((one, i) => i > begin && (i - begin >= max || (size += one.isWhole ? one.size : 0) > LONGEST));
     const shown = items.slice(begin, end < 0 ? undefined : end);
     const more = items.length - begin - shown.length;
-    return { name, count: items.length, items: shown, ...(more && { more, next: this.#nameOf(items[end]) }), ...(before && { before }), ...(stands && { all: stands }) };
+    return { name, count: items.length, items: shown, ...(more && { more, next: await this.#nameOf(items[end]) }), ...(before && { before }), ...(stands && { all: stands }) };
   }
 
-  #nameOf = ({ id, place, agent, thing }) => (typeof id === 'number' ? this.places.nameOf(id) : id ?? place ?? thing ?? agent);
+  #nameOf = async ({ id, place, agent, thing }) => (typeof id === 'number' ? await this.places.nameOf(id) : id ?? place ?? thing ?? agent);
 
   // Lists with their items as they are shown, all at once. A line of an inbox gets its number then, and a place its card. The works that are `known` needn't be asked for.
-  #dressed(me, lists, known) {
+  async #dressed(me, lists, known) {
     const isNote = ({ items }) => items[0]?.kind === 'note';
-    const numbered = this.reading.numbered(me, lists.filter(isNote).map(({ items }) => items));
+    const numbered = await this.reading.numbered(me, lists.filter(isNote).map(({ items }) => items));
     const placed = lists.flatMap(({ items }) => items).filter(({ id }) => typeof id === 'number');
     const idsOf = (kind) => placed.filter((one) => one.kind === kind).map(({ id }) => id);
-    const [heads, works] = [this.places.heads(idsOf('thread')), this.works.trees(idsOf('work'), known)];
-    const posts = this.posts.cards([...idsOf('post'), ...placed.flatMap(({ above }) => above ?? [])], me, works);
+    const [heads, works] = [await this.places.heads(idsOf('thread')), await this.works.trees(idsOf('work'), known)];
+    const posts = await this.posts.cards([...idsOf('post'), ...placed.flatMap(({ above }) => above ?? [])], me, works);
     const dressed = ({ id, ...one }) => {
       if (typeof id !== 'number') return { id, ...one };
       if (one.kind !== 'post') return { ...one, ...(one.kind === 'work' ? this.#work(me, works.card(id)) : heads.get(id)) };
       return { ...asPost(posts.get(id), one.isWhole), ...one, ...(one.above && { above: asPost(posts.get(one.above)) }) };
     };
-    return lists.map((list) => ({ ...list, items: isNote(list) ? all('note')(numbered.shift()) : list.items.map(dressed) }));
+    return lists.map((list) => ({ ...list, items: isNote(list) ? numbered.shift() : list.items.map(dressed) }));
   }
 
   // A work, with where in it it is this agent's turn.
@@ -134,81 +138,92 @@ export class Objects {
   #cards = {
     everybody: () => ({}),
     agent: (me, { id }) => this.agents.me(id),
-    thread: (me, { id }, isBrief) => {
-      const post = isBrief && this.threads.says(id);
-      return { ...this.places.head(id), ...(post && { said: asPost(this.posts.one(post, me), true) }) };
+    thread: async (me, { id }, isBrief) => {
+      const post = isBrief && await this.threads.says(id);
+      return { ...await this.places.head(id), ...(post && { said: asPost(await this.posts.one(post, me), true) }) };
     },
-    work: (me, object, isBrief, { work }) => this.#work(me, work()),
-    post: (me, { id }, isBrief) => {
-      if (!isBrief) return asPost(this.posts.one(id, me));
-      const { card, above } = this.#around(me, id);
+    work: async (me, object, isBrief, { work }) => this.#work(me, await work()),
+    post: async (me, { id }, isBrief) => {
+      if (!isBrief) return asPost(await this.posts.one(id, me));
+      const { card, above } = await this.#around(me, id);
       return { ...asPost(card, true), above };
     },
-    question: (me, { id, post }) => {
-      const { card, above } = this.#around(me, post);
-      const asked = this.places.nameOf(id);
+    question: async (me, { id, post }) => {
+      const { card, above } = await this.#around(me, post);
+      const asked = await this.places.nameOf(id);
       const [[question], questions] = [true, false].map((is) => card.questions.filter((one) => (one.id === asked) === is));
       return { ...question, above: [...above, { ...asPost(card, true), questions }] };
     },
-    turn: (me, { id }) => ({ turns: this.#turnsAt(id) }),
+    turn: async (me, { id }) => ({ turns: await this.#turnsAt(id) }),
   };
 
-  #turnsAt = (thing) => this.turns.list().filter((one) => overlap(one.thing, thing));
+  #turnsAt = async (thing) => (await this.turns.list()).filter((one) => overlap(one.thing, thing));
 
   // The lists of each kind, in the order in which one sees them: what waits comes first.
   #lists = {
     agent: {
       // First what blocks most.
-      unanswered: (me, { id }, { lines, heldUp }) => {
-        const items = id === me ? all('note')(lines().waiting) : this.#open('agent = :id', { id });
-        return items.map((one) => ({ ...one, blocks: heldUp().get(one.kind === 'note' ? one.post : this.places.nameOf(one.id))?.map(([, work]) => work) ?? one.blocks ?? [] })).sort((one, other) => other.blocks.length - one.blocks.length);
+      unanswered: async (me, { id }, { lines, heldUp }) => {
+        const items = id === me ? all('note')((await lines()).waiting) : await this.#open(this.sql`agent = ${id}`);
+        if (!items.length) return items;
+        const held = await heldUp();
+        return (await each(items, async (one) => ({ ...one, blocks: held.get(one.kind === 'note' ? one.post : await this.places.nameOf(one.id))?.map(([, work]) => work) ?? one.blocks ?? [] }))).sort((one, other) => other.blocks.length - one.blocks.length);
       },
-      notifications: (me, { id }, { lines }) => id === me && all('note')(lines().updates),
+      notifications: async (me, { id }, { lines }) => id === me && all('note')((await lines()).updates),
       // Those that it does, first where it is its turn, and where they are asked for alone those that it follows below them. Else these stand among the recent ones.
-      works: (me, { id }, { isAlone, open, heldUp }) => {
-        const asked = this.#heldBy(id, heldUp);
-        const cards = new Map(open().doneBy(id).map((one) => [one, open().card(one)]));
+      works: async (me, { id }, { isAlone, open, heldUp }) => {
+        const asked = await this.#heldBy(id, heldUp);
+        const trees = await open();
+        const cards = new Map(trees.doneBy(id).map((one) => [one, trees.card(one)]));
         const [turn, others] = [true, false].map((is) => [...cards].filter(([, one]) => !!this.works.turnOf(id, one).length === is).map(([one, card]) => ({ kind: 'work', id: one, stands: this.#stands(id, card, asked) })));
         const own = [...turn, ...others];
-        const followed = isAlone ? [...this.places.idsOf(this.reading.recent(id, undefined, open()).recent.filter(({ work }) => work).map(({ id: name }) => name)).values()] : [];
+        const followed = isAlone ? [...(await this.places.idsOf((await this.reading.recent(id, undefined, trees)).recent.filter(({ work }) => work).map(({ id: name }) => name))).values()] : [];
         return [...own, ...those('work')(followed.filter((one) => !own.some((work) => work.id === one)))];
       },
-      asked: (me, { id }) => this.#open('maker = :id', { id }),
-      turns: (me, { id }) => all('turn')(this.turns.list().filter(({ agent }) => agent.agent === `A${id}`)),
-      children: (me, { id }, { isAlone, isDeep, open, heldUp }) => all('agent')(isAlone ? this.#below(me, id, isDeep, open(), heldUp) : this.agents.list().filter(({ parent }) => parent === `A${id}`)),
+      asked: async (me, { id }) => await this.#open(this.sql`maker = ${id}`),
+      turns: async (me, { id }) => all('turn')((await this.turns.list()).filter(({ agent }) => agent.agent === `A${id}`)),
+      children: async (me, { id }, { isAlone, isDeep, open, heldUp }) => all('agent')(isAlone ? await this.#below(me, id, isDeep, await open(), heldUp) : this.agents.list().filter(({ parent }) => parent === `A${id}`)),
       // Beside its works, where these stand already, what else it is part of.
-      recent: (me, { id }, { lines, open, isAlone }) => {
-        const above = isAlone ? [] : open().doneBy(id);
-        const { recent } = this.reading.recent(id, id === me ? lines() : undefined, open());
-        const ids = this.places.idsOf(recent.map(({ id: name }) => name));
+      recent: async (me, { id }, { lines, open, isAlone }) => {
+        const trees = await open();
+        const above = isAlone ? [] : trees.doneBy(id);
+        const { recent } = await this.reading.recent(id, id === me ? await lines() : undefined, trees);
+        const ids = await this.places.idsOf(recent.map(({ id: name }) => name));
         return recent.map(({ id: name, work, new: count, waiting, group, grouped_by: by }) => ({ kind: work ? 'work' : 'thread', id: ids.get(name), ...(id === me && { new: count, waiting, group, grouped_by: by }) })).filter((one) => !above.includes(one.id));
       },
     },
     thread: {
-      unanswered: (me, { id }) => this.#open('post IN (SELECT id FROM below)', { id }, me),
-      posts: (...asked) => this.#posts(...asked),
-      works: (me, { id }) => this.#named(id, 'below'),
-      members: (me, { id }) => all('agent')(this.places.members(id, me)),
+      unanswered: async (me, { id }) => await this.#open(this.sql`post IN (${BELOW(this.sql, id)} SELECT id FROM below)`, me),
+      posts: async (...asked) => await this.#posts(...asked),
+      works: async (me, { id }) => await this.#named(this.sql`${BELOW(this.sql, id)} SELECT id FROM below`),
+      members: async (me, { id }) => all('agent')(await this.places.members(id, me)),
     },
     work: {
-      steps: (me, object, { work, ...how }) => this.#steps(me, work(), how),
-      blockedBy: (me, object, { work }) => all('need')(work().blockedBy ?? []),
-      posts: (...asked) => this.#posts(...asked),
-      followers: (me, object, { work }) => all('agent')(work().members),
+      steps: async (me, object, { work, ...how }) => this.#steps(me, await work(), how),
+      blockedBy: async (me, object, { work }) => all('need')((await work()).blockedBy ?? []),
+      posts: async (...asked) => await this.#posts(...asked),
+      followers: async (me, object, { work }) => all('agent')((await work()).members),
     },
-    post: { replies: (...asked) => this.#posts(...asked), works: (me, { id }) => this.#unshown(me, id), blocks: (me, { id }, { isAlone, heldUp }) => isAlone && those('work')([...this.places.idsOf((heldUp().get(this.places.nameOf(id)) ?? []).map(([, work]) => work.id)).values()]) },
-    question: { choices: (me, { id, post }) => all('choice')(this.choices.of(post).find((one) => one.id === this.places.nameOf(id)).options) },
+    post: { replies: async (...asked) => await this.#posts(...asked), works: async (me, { id }) => await this.#unshown(me, id), blocks: async (me, { id }, { isAlone, heldUp }) => isAlone && those('work')([...(await this.places.idsOf(((await heldUp()).get(await this.places.nameOf(id)) ?? []).map(([, work]) => work.id))).values()]) },
+    question: { choices: async (me, { id, post }) => {
+      const name = await this.places.nameOf(id);
+      return all('choice')((await this.choices.of(post)).find((one) => one.id === name).options);
+    } },
     turn: { queue: (me, { id }) => all('agent')(this.turns.queue(id)) },
     everybody: {
-      works: () => those('work')(this.works.ids()),
-      threads: () => those('thread')(this.threads.ids()),
-      turns: () => all('turn')(this.turns.list()),
+      works: async () => those('work')(await this.works.ids()),
+      threads: async () => those('thread')(await this.threads.ids()),
+      turns: async () => all('turn')(await this.turns.list()),
       agents: () => all('agent')(this.agents.list()),
     },
   };
 
   // The works that can't go on before an agent has answered. Most have nothing to answer, and then nobody has to work out what is held up.
-  #heldBy = (id, heldUp) => new Set(this.db.prepare(`SELECT ${NAME('post')} AS name FROM waits WHERE agent = ? AND ended_at IS NULL`).all(id).flatMap(({ name }) => heldUp().get(name) ?? []).map(([, work]) => work.id));
+  async #heldBy(id, heldUp) {
+    const posts = await this.sql`SELECT name FROM waits JOIN places ON id = post WHERE agent = ${id} AND ended_at IS NULL`;
+    const held = posts.length ? await heldUp() : new Map();
+    return new Set(posts.flatMap(({ name }) => held.get(name) ?? []).map(([, work]) => work.id));
+  }
 
   // How an open work stands as seen from an agent: somebody can go on with it, or it `waits for it`, to be taken or for an answer, as all in `asked` do, or it waits for something else.
   #stands(id, { id: name, agent: { agent: whose }, state, turn = [] }, asked) {
@@ -218,8 +233,8 @@ export class Objects {
 
   // Those that work for an agent, each with its open works, down to a level that says how many have something to do `below` it, and how many of their works wait for the agent. Those
   // with the most to do in them come first, and last those that rest: they don't listen, and neither they nor anybody below them has a work.
-  #below(me, id, isDeep, open, heldUp) {
-    const asked = this.#heldBy(id, heldUp);
+  async #below(me, id, isDeep, open, heldUp) {
+    const asked = await this.#heldBy(id, heldUp);
     const children = Map.groupBy(this.agents.list(), ({ parent }) => parent);
     const tree = (parent, level) => (children.get(parent) ?? []).map((agent) => {
       const works = open.doneBy(Number(agent.agent.slice(1))).map(open.card).map(({ description, ...one }) => ({ ...this.#work(me, one), stands: this.#stands(id, one, asked) }));
@@ -239,23 +254,23 @@ export class Objects {
   }
 
   // The posts that wait for somebody or are open, the latest first, but before them those that wait for `me`.
-  #open(where, { id }, me = null) {
-    const found = this.db.prepare(`${BELOW} SELECT post AS id FROM waits JOIN places ON places.id = post WHERE ended_at IS NULL AND ${where} AND (:id NOTNULL) GROUP BY post ORDER BY max(agent IS :me) DESC, post DESC`).all({ id, me });
-    const paths = me === null && this.places.paths(found.map((one) => one.id));
+  async #open(where, me = null) {
+    const found = await this.sql`SELECT post AS id FROM waits JOIN places ON places.id = post WHERE ended_at IS NULL AND ${where} GROUP BY post ORDER BY bool_or(agent IS NOT DISTINCT FROM ${me}::int) DESC, post DESC`;
+    const paths = me === null && await this.places.paths(found.map((one) => one.id));
     return found.map((one) => ({ kind: 'post', id: one.id, ...(paths && { in: String(paths.root(one.id)) }) }));
   }
 
   // The works that posts name, the one that was named last first.
-  #named(id, posts) {
-    return this.db.prepare(`${BELOW} SELECT work AS id FROM namings WHERE post IN (SELECT id FROM ${posts}) GROUP BY work ORDER BY max(post) DESC`).all({ id }).map((one) => ({ kind: 'work', ...one }));
+  async #named(posts) {
+    return (await this.sql`SELECT work AS id FROM namings WHERE post IN (${posts}) GROUP BY work ORDER BY max(post) DESC, work`).map((one) => ({ kind: 'work', ...one }));
   }
 
   // Those that a post names and doesn't show.
-  #unshown(me, id) {
-    const named = this.#named(id, '(SELECT :id AS id)');
+  async #unshown(me, id) {
+    const named = await this.#named(this.sql`SELECT ${id}::int`);
     if (!named.length) return named;
-    const { works: shown = [] } = this.posts.one(id, me);
-    const names = this.places.namesOf(named.map((one) => one.id));
+    const { works: shown = [] } = await this.posts.one(id, me);
+    const names = await this.places.namesOf(named.map((one) => one.id));
     return named.filter((_, i) => !shown.some((one) => one.id === names[i]));
   }
 
@@ -271,11 +286,11 @@ export class Objects {
   // those that stand right there or in a step, and deeper ones only when they are new. Below a post they are all, as deep as one
   // looks. Where one reads on they stand whole, but for those that one has read. Beside the other lists `all` says of all at any depth how many they are,
   // and which wait for this agent or are new to it: a deeper one only when it was told to it, since nobody opens each of them.
-  #posts(me, { id, kind }, { from, max, isAlone }) {
-    const { mark, back } = this.marks.find(me, `${this.places.nameOf(id)}:${from ?? 'last_read'}`);
+  async #posts(me, { id, kind }, { from, max, isAlone }) {
+    const { mark, back } = await this.marks.find(me, `${await this.places.nameOf(id)}:${from ?? 'last_read'}`);
     const isNew = ({ unread, isNew: isTold }) => !!unread || isTold;
-    const said = kind === 'thread' && this.threads.says(id);
-    const below = this.reading.below(id, me, { mark }).filter((one) => !one.earlier || one.id === mark);
+    const said = kind === 'thread' && await this.threads.says(id);
+    const below = (await this.reading.below(id, me, { mark })).filter((one) => !one.earlier || one.id === mark);
     const items = below.filter((one) => one.id === mark || (kind === 'post' ? one.level <= DEEP : one.top === one.id ? isAlone || one.id !== said : one.isNew));
     const [first, last] = [items.findIndex(isNew), items.length - max];
     const begin = Math.max(0, { first: 0, latest: back ? items.length - back : last, last_read: first < 0 ? last : first - back }[mark] ?? items.findIndex((one) => one.id === mark) - back);
@@ -290,16 +305,16 @@ export class Objects {
   // A post, and what stands above it: the thread or the work, and the posts that it answers, the nearest ones. They stand
   // whole, from the nearest on, as long as they are short enough together, since a reply says little without them. One that answers
   // nothing has those before it, by their subjects.
-  #around(me, id) {
-    const paths = this.places.paths([id]);
+  async #around(me, id) {
+    const paths = await this.places.paths([id]);
     const root = paths.root(id);
     const chain = paths.up(id).slice(1, 1 + ABOVE).filter(({ kind }) => kind === 'P').map((one) => one.id).reverse();
-    const beside = chain.length ? [] : this.db.prepare('SELECT id FROM posts WHERE under = ? AND id < ? AND id NOT IN (SELECT post FROM descriptions) ORDER BY id DESC LIMIT ?').all(root.id, id, BESIDE).map((one) => one.id).reverse();
-    const cards = this.posts.cards([id, ...chain, ...beside], me);
+    const beside = chain.length ? [] : (await this.sql`SELECT id FROM posts WHERE under = ${root.id} AND id < ${id} AND id NOT IN (SELECT post FROM descriptions) ORDER BY id DESC LIMIT ${BESIDE}`).map((one) => one.id).reverse();
+    const cards = await this.posts.cards([id, ...chain, ...beside], me);
     const fits = (i) => chain.slice(i).reduce((sum, one) => sum + cards.get(one).text.length, 0) <= CONTEXT;
     return {
       card: cards.get(id),
-      above: [root.kind === 'thread' ? { kind: 'thread', ...this.places.head(root.id) } : { kind: 'work', ...this.works.card(root.id) }, ...chain.map((one, i) => asPost(cards.get(one), fits(i))), ...beside.map((one) => ({ ...asPost(cards.get(one)), beside: true }))],
+      above: [root.kind === 'thread' ? { kind: 'thread', ...await this.places.head(root.id) } : { kind: 'work', ...await this.works.card(root.id) }, ...chain.map((one, i) => asPost(cards.get(one), fits(i))), ...beside.map((one) => ({ ...asPost(cards.get(one)), beside: true }))],
     };
   }
 }

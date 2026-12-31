@@ -1,7 +1,6 @@
 // Who works for whom, and which session speaks for an agent.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { openDatabase } from '../service/database.mjs';
 import { refusedWith, session, startService } from './helpers.mjs';
 
 async function start(t, ...names) {
@@ -12,13 +11,7 @@ async function start(t, ...names) {
     await agents[name].speak('GET', '/v1/turns');
   }
   // Lets an agent's last look be days ago.
-  const away = async (number, days) => {
-    await service.stop();
-    const db = openDatabase(service.file);
-    db.prepare('UPDATE agents SET looked_at = looked_at - ? WHERE id = ?').run(days * 24 * 60 * 60 * 1000, number);
-    db.close();
-    await service.start();
-  };
+  const away = (number, days) => service.change((sql) => sql`UPDATE agents SET looked_at = looked_at - ${days * 24 * 60 * 60 * 1000} WHERE id = ${number}`);
   return { service, away, ...agents };
 }
 const card = (one, change) => one.update(change);

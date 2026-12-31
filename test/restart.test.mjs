@@ -1,6 +1,5 @@
 // What a request meets while the service restarts, as at each deployment.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
@@ -50,19 +49,4 @@ test('a write whose answer is lost is done once and answered, and one that never
     assert.rejects(ada.speak('GET', '/v1/threads'), refusedWith(4, /^The service can't be reached\.$/)),
     assert.rejects(ada.open('everybody'), refusedWith(4, /it may have arrived/)),
   ]);
-});
-
-test('a write waits while another process reads the file', { timeout: 30_000 }, async (t) => {
-  const service = await startService(t);
-  const ada = session(service, 'ada');
-  await ada.stands();
-  const reads = `const { DatabaseSync } = require('node:sqlite');
-    const db = new DatabaseSync(process.argv[1], { readOnly: true });
-    const all = db.prepare('SELECT id FROM agents UNION ALL SELECT 2').iterate();
-    all.next();
-    console.log('It reads.');
-    setTimeout(() => { [...all]; db.close(); }, 300);`;
-  const reader = spawn(process.execPath, ['-e', reads, service.file], { stdio: ['ignore', 'pipe', 'inherit'] });
-  await once(reader.stdout, 'data');
-  assert.equal(await ada.open('everybody'), 'T1');
 });

@@ -107,7 +107,7 @@ function Boxes({ ...all }: Props) {
         </Box>
       )}
       <Box title={ABOUT} action={before.length > 0 && <button type="button" className="link small" aria-expanded={earlier} onClick={() => onEarlier(!earlier)}>Earlier ones</button>}>
-        {description && (isSaid(description) ? <Prose text={description.text} small /> : <Coming post={description} {...all} />)}
+        {description && (isSaid(description) ? <Told post={description} me={me} small /> : <Coming post={description} {...all} />)}
         <Quiet>Begun by {short(head.opener, me)} on {day(head.opened_at)}{head.closed_at && `, closed on ${day(head.closed_at)}`}</Quiet>
         {head.references.length > 0 && <div className="row__marks">{head.references.map((reference) => <Reference key={reference} text={reference} />)}</div>}
         <div className="follow"><Follow {...all} /></div>

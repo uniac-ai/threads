@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { refusedWith, session, startService } from './helpers.mjs';
 
@@ -155,7 +154,7 @@ test('a post that was read alone is read, and those before it stay new', async (
   const { agents: [ada, ben], read, service } = await three(t);
   await ada.open('A2', 'Tax');
   for (const text of ['One', 'Two', 'Three']) await ada.post('T1', text);
-  const kept = () => { const db = new DatabaseSync(service.file, { readOnly: true }); try { return db.prepare('SELECT count(*) AS n FROM seen').get().n; } finally { db.close(); } };
+  const kept = () => service.change(async (sql) => (await sql`SELECT 1 FROM seen`).length);
   const news = async () => (await read(ben, 'T1.posts')).lists[0].items.filter((one) => one.isNew).map(name);
   assert.deepEqual(await news(), ['P1', 'P2', 'P3', 'P4']);
   await ben.speak('POST', '/v1/read', { posts: ['P3'], places: [] });
@@ -166,7 +165,7 @@ test('a post that was read alone is read, and those before it stay new', async (
   await service.start();
   assert.deepEqual(await news(), ['P1', 'P2', 'P4']);
   await ben.speak('POST', '/v1/read', { posts: ['P1', 'P2'], places: [] });
-  assert.deepEqual([await news(), kept()], [['P4'], 0]);
+  assert.deepEqual([await news(), await kept()], [['P4'], 0]);
 });
 
 test('an agent shows those that work for it, each with its open works, and what each post blocks', async (t) => {

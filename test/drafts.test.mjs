@@ -1,12 +1,11 @@
 // What an agent has half written, kept for that agent alone.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { Agents } from '../service/agents.mjs';
 import { openDatabase } from '../service/database.mjs';
 import { Drafts } from '../service/drafts.mjs';
 import { Reading } from '../service/reading.mjs';
-import { aToken, refusedWith, seconds, session, startService } from './helpers.mjs';
+import { aToken, isAbout, ownDatabase, refusedWith, seconds, session, startService } from './helpers.mjs';
 
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
@@ -47,7 +46,7 @@ test('whoever knew the last change goes on from it, and nobody writes over words
   const [computer, phone] = ['the computer', 'the phone'];
   const texts = async () => (await list(ada)).map(({ text }) => text);
   const first = await keep(ada, 'P7', words('Begun'), { by: computer, age: 1000 });
-  assert.deepEqual(first, { changed: now - 1000 });
+  assert.ok(isAbout(first.changed, now - 1000));
   // Whatever the clock of a device says, what goes on from the last change is newer.
   const next = await keep(ada, 'P7', words('Begun, and on'), { by: phone, since: first.changed, age: 10 * MINUTE });
   assert.deepEqual(next, { changed: first.changed + 1 });
@@ -76,7 +75,7 @@ test('what was sent or cancelled gives way to what is newer, and to nothing olde
   const sent = await keep(ada, 'P7', GONE, { by: computer });
   now += 10 * MINUTE;
   assert.deepEqual(await keep(ada, 'P7', words('Begun, long ago'), { by: phone, since, age: 11 * MINUTE }), { changed: sent.changed, stands: GONE });
-  assert.deepEqual(await keep(ada, 'P7', words('Begun anew'), { by: phone, since, age: 5 * MINUTE }), { changed: now - 5 * MINUTE });
+  assert.ok(isAbout((await keep(ada, 'P7', words('Begun anew'), { by: phone, since, age: 5 * MINUTE })).changed, now - 5 * MINUTE));
   assert.deepEqual((await list(ada)).map(({ text }) => text), ['Begun anew']);
 });
 
@@ -114,27 +113,26 @@ test('a draft wakes those who wait with the token of its agent, and tells nobody
   await inbox;
 });
 
-test('drafts go thirty days after their last change, and the oldest first when there are many', (t) => {
+test('drafts go thirty days after their last change, and the oldest first when there are many', async (t) => {
   let now = Date.now();
-  const db = openDatabase(':memory:');
-  t.after(() => db.close());
-  const { me } = new Agents(db, Date.now).seen({ own: 'a key', title: 'Ada' });
-  const drafts = new Drafts(db, () => now);
-  const has = (...places) => places.map((place) => drafts.list(me).some((one) => one.place === place));
+  const { sql, close } = await openDatabase(await ownDatabase(t, () => close()));
+  const { me } = await new Agents(sql, Date.now).seen({ own: 'a key', title: 'Ada' });
+  const drafts = new Drafts(sql, () => now);
+  const has = async (...places) => { const all = await drafts.list(me); return places.map((place) => all.some((one) => one.place === place)); };
   const writes = (place, age = 0) => drafts.keep(me, place, { ...words('x'), since: 0, by: 'a page', age });
-  writes('T1');
+  await writes('T1');
   now += 29 * DAY;
-  for (let i = 1; i < 300; i += 1) writes(`P${i}`, 300 - i);
-  assert.deepEqual([drafts.list(me).length, ...has('T1')], [300, true]);
-  writes('nothing');
-  writes('T2');
-  assert.deepEqual([drafts.list(me).length, ...has('T1', 'P1', 'P2', 'nothing', 'T2')], [300, false, false, true, true, true]);
+  for (let i = 1; i < 300; i += 1) await writes(`P${i}`, 300 - i);
+  assert.deepEqual([(await drafts.list(me)).length, ...await has('T1')], [300, true]);
+  await writes('nothing');
+  await writes('T2');
+  assert.deepEqual([(await drafts.list(me)).length, ...await has('T1', 'P1', 'P2', 'nothing', 'T2')], [300, false, false, true, true, true]);
   now += 30 * DAY - 200;
-  drafts.removeOld();
-  assert.deepEqual(has('P99', 'P101', 'T2'), [false, true, true]);
+  await drafts.removeOld();
+  assert.deepEqual(await has('P99', 'P101', 'T2'), [false, true, true]);
 });
 
-test('what never goes into a thread is in no draft, and neither in the log nor in the file', async (t) => {
+test('what never goes into a thread is in no draft, and neither in the log nor in the database', async (t) => {
   const service = await startService(t);
   const ada = session(service, 'ada', aToken());
   const secret = `gh${'p'}_${'a1'.repeat(15)}`;
@@ -146,8 +144,7 @@ test('what never goes into a thread is in no draft, and neither in the log nor i
   // It was told to a page that wrote there without having seen it.
   assert.ok((await keep(ada, 'P7', words('Apart'), { by: 'another page' })).stands);
   await keep(ada, 'P7', GONE, { since: changed });
-  await service.stop();
-  for (const held of [JSON.stringify(service.log), readFileSync(service.file, 'latin1')]) assert.ok(!held.includes(secret.slice(0, 20)));
+  assert.deepEqual([await service.holds('Apart'), await service.holds(secret.slice(0, 20)), JSON.stringify(service.log).includes(secret.slice(0, 20))], [false, false, false]);
 });
 
 test('a draft has its form, its place and its size', async (t) => {

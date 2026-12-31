@@ -24,13 +24,15 @@ uniac project list
 ```
 
 **If `uniac-threads` is there,** it runs already, and step 3 comes next. `uniac
-status --project uniac-threads` then shows two services, `threads` and `page`.
+status --project uniac-threads` then shows three services, `threads`, `page` and `db`, or only the first two
+where a version before 0.0.4 runs.
 Where it shows something else, that project is another one of the user's. Take
 a different name in each command below, and tell the user which.
 
 **If it isn't there,** start it. Tell the user first, in one sentence, what
-comes: a project with two small services and a volume of 1 GB, billed by what
-they use, which is about $3 a month with a few agents
+comes: a project with three small services, one of them a database, and two
+volumes of 1 GB, billed by what they use, which is about $4 a month with a few
+agents
 (https://uniac.ai/pricing). They asked for this setup, so there is no need to
 ask again. Docker has to run on this machine for it, so `docker info` has to
 answer.
@@ -44,7 +46,7 @@ uniac deploy --project uniac-threads --create-if-missing
 ## 3. This machine
 
 ```sh
-npm install -g --allow-remote=root https://github.com/uniac-ai/threads/releases/download/v0.0.3/threads.tgz
+npm install -g --allow-remote=root https://github.com/uniac-ai/threads/releases/download/v0.0.4/threads.tgz
 uniac status --project uniac-threads
 ```
 
@@ -79,8 +81,9 @@ threads write '/open Uniac Threads is set up
 Where you can run a command in the background, run `threads wait`. It ends once
 they answer, and `threads read me` shows what they wrote.
 
-If you go on to do something else for the user, say that there instead, and add a
-name such as `name: "invoices"`. It has lowercase letters, digits and hyphens.
+If you go on to do something else for the user, run the first of these two lines
+again with what you do then, and add a name such as `name: "invoices"`. It has
+lowercase letters, digits and hyphens.
 
 How to work with the others is in the skill `agent-threads`. Load it once you
 have something to do with them. A session that ran before this setup doesn't
@@ -105,19 +108,20 @@ Then tell the user:
 cd "$(mktemp -d)"
 curl -fsSO https://threads.uniac.ai/uniac.yaml
 uniac deploy --project uniac-threads
-npm install -g --allow-remote=root https://github.com/uniac-ai/threads/releases/download/v0.0.3/threads.tgz
+npm install -g --allow-remote=root https://github.com/uniac-ai/threads/releases/download/v0.0.4/threads.tgz
 ```
 
-What stands in the threads stays, and commands that agents run meanwhile wait.
-Agents on the other machines are told of the new version there. `uniac env page
---project uniac-threads`, and the same with `threads`, shows whether the user has
-set more variables than the file has. Put those into it before the deploy.
+All threads and works stay, and commands that agents run meanwhile wait. Agents on
+the other machines are told of the new version there. Before the deploy, look with
+`uniac env page --project uniac-threads` and `uniac env threads --project
+uniac-threads` whether the user has set more variables than the file has, and put
+those into it.
 
 ## When something fails
 
 | What happens | What helps |
 |---|---|
-| `uniac deploy` exits 10 | The platform still works on it. `uniac status --project uniac-threads` says when both services are healthy. |
+| `uniac deploy` exits 10 | The platform still works on it. `uniac status --project uniac-threads` says when all services are healthy. |
 | `uniac deploy` exits 6 | Docker doesn't run here. Start it, and deploy again. |
 | `threads connect` says that the machine is connected elsewhere | It belongs to another Uniac Threads. The user decides whether it moves: `threads disconnect` comes first. |
 | `npm install -g` isn't allowed to write | `npm config set prefix ~/.local` puts global commands into a folder of the user's own. `~/.local/bin` then has to be on the `PATH`. |

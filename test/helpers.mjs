@@ -6,36 +6,65 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import postgres from 'postgres';
 import { request } from '../command/threads.mjs';
 import { Computers } from '../service/computers.mjs';
-import { openDatabase } from '../service/database.mjs';
+import { isAway, openDatabase } from '../service/database.mjs';
 import { createService } from '../service/server.mjs';
 import { thisVersion } from '../version.mjs';
 
 export const seconds = (count) => new Promise((done) => { setTimeout(done, count * 1000); });
 export const refusedWith = (code, pattern) => (error) => error.code === code && pattern.test(error.message);
 
+// Whether something has the time that is meant. Each write comes after the one before, also while a test's clock stands still.
+export const isAbout = (time, meant) => time >= meant && time < meant + 10;
+
 // A token as an agent has it for itself alone.
 export const aToken = () => `threads_${randomBytes(32).toString('base64url')}`;
 
-// Whoever speaks to it does so with the token of a computer that is connected there, the first one.
-export async function startService(test, clock) {
-  const folder = mkdtempSync(join(tmpdir(), 'threads-'));
-  const file = join(folder, 'threads.db');
-  const db = openDatabase(file);
-  const { token } = new Computers(db, Date.now).connect('The first', null);
-  db.close();
+// The Postgres that is there for the tests alone, by the address of whoever may make databases in it.
+const { THREADS_TEST_DATABASE: SERVER = 'postgres://postgres@127.0.0.1:5433/postgres' } = process.env;
+
+// Does something in a database, beside whoever else has it open.
+async function within(database, work) {
+  const sql = postgres(database, { max: 1, onnotice: () => {} });
+  try {
+    return await work(sql);
+  } finally {
+    await sql.end();
+  }
+}
+
+// A database of the test's own, which goes with it. `before` comes first then.
+export async function ownDatabase(test, before = () => {}) {
+  const name = `threads_${randomBytes(8).toString('hex')}`;
+  const database = Object.assign(new URL(SERVER), { pathname: name }).href;
+  await within(SERVER, (sql) => sql`CREATE DATABASE ${sql(name)}`).catch((error) => {
+    throw isAway(error) ? new Error('The tests need a Postgres: "npm run database" starts one in Docker, or THREADS_TEST_DATABASE names another.') : error;
+  });
+  test.after(async () => {
+    await before();
+    await within(SERVER, (sql) => sql`DROP DATABASE ${sql(name)} WITH (FORCE)`);
+  });
+  return database;
+}
+
+// It has a database of its own, unless one is given that goes by itself. Whoever speaks to it does so with the token of a
+// computer that is connected there, the first one of its own database.
+export async function startService(test, clock, given) {
   let service;
   let port = 0;
   const pages = { url: undefined, token: '' };   // where a person's page comes in
-  test.after(async () => {
-    if (service?.server.listening) await service.close();
-    rmSync(folder, { recursive: true, force: true });
-  });
+  const end = async () => { if (service?.server.listening) await service.close(); };
+  const database = given ?? await ownDatabase(test, end);
+  if (given) test.after(end);
+  const before = await openDatabase(database, { clock });
+  const { token } = await before.write((sql, now) => new Computers(sql, now).connect('The first', null));
+  await before.close();
   const log = [];
   const start = async ({ version = thisVersion, newest } = {}) => {
     const page = {};
-    service = createService({ file, version, newest, page, clock, log: (entry) => { log.push(entry); if (entry.fault) console.error(entry.fault); } });
+    service = await createService({ database, version, newest, page, clock, log: (entry) => { log.push(entry); if (entry.fault) console.error(entry.fault); } });
     service.server.listen(port, '127.0.0.1');
     await once(service.server, 'listening');
     ({ port } = service.server.address());
@@ -45,7 +74,14 @@ export async function startService(test, clock) {
     pages.url = `http://${page.host}`;
   };
   await start();
-  return { file, log, start, stop: () => service.close(), access: { url: `http://127.0.0.1:${port}`, token }, pages };
+  const change = (work) => within(database, work);
+  // Whether these words stand in any row.
+  const holds = (words) => change(async (sql) => {
+    const tables = await sql`SELECT relname AS name FROM pg_stat_user_tables`;
+    const found = await Promise.all(tables.map(({ name }) => sql`SELECT 1 FROM ${sql(name)} one WHERE strpos(one::text, ${words}) > 0 LIMIT 1`));
+    return found.some(({ length }) => length);
+  });
+  return { database, change, holds, log, start, stop: (more) => service.close(more), access: { url: `http://127.0.0.1:${port}`, token }, pages };
 }
 
 // One agent, speaking to the service directly. What it writes gives the post or the thread's number.

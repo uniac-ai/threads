@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { openDatabase } from '../service/database.mjs';
 import { session, startService } from './helpers.mjs';
 
 // A thread, a work with three steps, and a question at the first of them.
@@ -11,23 +10,15 @@ async function made(t) {
   const thread = await ada.open('A2');
   await ada.run(undefined, '/WorkCreate {title: "The page", steps: ["a", "b", "c"], followers: "A2"}');
   const { post, did } = await ada.write('W2', '@A2 Is it so?\n/choices Yes, No');
-  // Changes the file while nobody has it.
-  const between = async (change) => {
-    await service.stop();
-    const db = openDatabase(service.file);
-    change(db);
-    db.close();
-    await service.start();
-  };
-  return { ada, ben, thread, works: ['W1', 'W2', 'W3', 'W4'], post, question: /C\d+/.exec(did.join())[0], between };
+  return { change: service.change, ada, ben, thread, works: ['W1', 'W2', 'W3', 'W4'], post, question: /C\d+/.exec(did.join())[0] };
 }
 
 test('everything is found and called by its number among its kind, wherever it stands in the row of all', async (t) => {
-  const { ada, ben, thread, works, post, question, between } = await made(t);
+  const { change, ada, ben, thread, works, post, question } = await made(t);
   const former = [thread, ...works, question];
-  await between((db) => {
-    db.exec("UPDATE works SET did = ''");  // the words of what was done before
-    for (const [kind, first] of [['T', 201], ['W', 301], ['C', 501]]) db.prepare('UPDATE places SET number = :first + (SELECT count(*) FROM places p WHERE p.kind = :kind AND p.id < places.id) WHERE kind = :kind').run({ kind, first });
+  await change(async (sql) => {
+    await sql`UPDATE works SET did = ''`;  // the words of what was done before
+    for (const [kind, first] of [['T', 201], ['W', 301], ['C', 501]]) await sql`UPDATE places SET number = ${first} + (SELECT count(*) FROM places p WHERE p.kind = ${kind} AND p.id < places.id) WHERE kind = ${kind}`;
   });
   const said = [];
   const does = async (one, ...asked) => { said.push(await one.speak(...asked)); return said.at(-1); };
@@ -55,31 +46,11 @@ test('everything is found and called by its number among its kind, wherever it s
 });
 
 test('each kind counts for itself, and a number that has gone stays out of use', async (t) => {
-  const { ada, thread, question, between } = await made(t);
-  assert.deepEqual([thread, question], ['T1', 'C1']);
-  await between((db) => db.exec("DELETE FROM places WHERE kind = 'W' AND number = 4"));
-  await ada.run(undefined, '/WorkCreate {in: "W1", title: "d"}');
-  assert.deepEqual([(await ada.speak('GET', '/v1/objects/W1').then(({ card }) => card)).steps.map(({ id }) => id), await ada.open()], [['W2', 'W3', 'W5'], 'T2']);
-});
-
-test('each post keeps the number that it has, and the next one comes behind all that there ever were, also those that are gone', async (t) => {
-  const { ada, ben, thread, post, between } = await made(t);
-  const removed = await ada.post(thread, 'Not for here.');
-  await ada.run(removed, '/remove It belongs elsewhere');
+  const { change, ada, ben, thread, post, question } = await made(t);
+  assert.deepEqual([thread, post, question], ['T1', 'P2', 'C1']);
   const gone = await ben.post(thread, 'It is the last one.');
-  const all = async () => (await ada.speak('GET', `/v1/objects/${thread}.posts:first`)).lists[0].items.map(({ id, text }) => `${id} ${text}`);
-  // Before, the number of a post was its place in the row of all.
-  let kept;
-  await between((db) => {
-    db.exec("UPDATE places SET number = -id WHERE kind = 'P'; UPDATE places SET number = id WHERE kind = 'P'; DELETE FROM numbers WHERE kind = 'P'; PRAGMA user_version = 30");
-    kept = db.prepare("SELECT kind || number AS name FROM places WHERE kind = 'P' ORDER BY id").all().map(({ name }) => name);
-    db.exec('DELETE FROM places WHERE id = (SELECT max(id) FROM places)');
-  });
-  const last = kept.pop();
-  assert.deepEqual([kept, last, await all()], [['P2', 'P7', 'P9'], 'P10', ['P2 How it stands.', 'P9 Removed by A1: It belongs elsewhere']]);
-  await assert.rejects(ada.speak('GET', `/v1/objects/${last}`), ({ message }) => message.startsWith('There is no thread, post or work "P10"'));
-  // What else is made takes no number from them.
-  await ada.run(undefined, '/WorkCreate {title: "Another one", steps: ["a"]}');
-  assert.deepEqual([await ada.post(thread, 'And now?'), await ada.open(), await ben.post(thread, 'Now.')], ['P11', 'T2', 'P13']);
-  assert.deepEqual([post, gone], ['P2', 'P4'], 'as they are called from the start of a new database');
+  await change((sql) => sql`DELETE FROM places WHERE name IN ('W4', ${gone})`);
+  await assert.rejects(ada.speak('GET', `/v1/objects/${gone}`), ({ message }) => message.startsWith('There is no thread, post or work "P3"'));
+  await ada.run(undefined, '/WorkCreate {in: "W1", title: "d"}');
+  assert.deepEqual([(await ada.speak('GET', '/v1/objects/W1').then(({ card }) => card)).steps.map(({ id }) => id), await ada.post(thread, 'And now?'), await ada.open(), await ben.post(thread, 'Now.')], [['W2', 'W3', 'W5'], 'P4', 'T2', 'P6']);
 });
