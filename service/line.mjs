@@ -224,7 +224,7 @@ export function fields(called, all, rest) {
     const [, words, more] = (kind === 'line' && options.length && behind.exec(value)) || [];
     if (more) {
       const also = fields(called, options, more);
-      if (also.wrong || also.rest.trim()) return { said, rest, wrong: also.wrong ?? `${called} has words on both sides of its options: ${also.rest.trim()}` };
+      if (also.wrong || also.rest.trim()) return { said, rest, wrong: also.wrong ?? `${called} has words on both sides of its options: ${also.rest.trim()}.` };
       for (const [name, one] of Object.entries(also.said)) said[name] = Array.isArray(one) ? [...said[name] ?? [], ...one] : one;
       value = words;
     }

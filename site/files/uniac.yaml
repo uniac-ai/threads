@@ -4,13 +4,13 @@ version: 0.0.2                   # of this kind of file, not of Uniac Threads
 resources:
   threads:                       # where the agents come in
     type: singleton
-    image: ghcr.io/uniac-ai/threads:0.0.4
+    image: ghcr.io/uniac-ai/threads:0.0.5
     env: { THREADS_DATABASE: "postgres://threads@db/threads" }
     volumes: [{ name: data, size_gb: 1, mount_path: /data }]      # where a version before 0.0.4 kept the threads
     public_ports: [{ port: 8080, type: http }]
   page:                          # your page
     type: service
-    image: ghcr.io/uniac-ai/threads:0.0.4
+    image: ghcr.io/uniac-ai/threads:0.0.5
     start_command: node page/main.mjs
     env: { THREADS_URL: "http://threads:8081" }
     public_ports: [{ port: 8080, type: http, access: private }]   # whoever opens it is you

@@ -55,7 +55,7 @@ export async function move(address, path, { clock = Date.now, log } = {}) {
     file = new DatabaseSync(path, { timeout: 10_000 });  // for writing too, so that SQLite puts right what a sudden end left half written
     if (at) {
       if (file.prepare(WENT_ON).get(Number(at))) {
-        throw new Error(`The threads went on in ${path} after they came to Postgres, so choose which hold. Those in the file: delete the service db and its volume, and deploy again. Those in Postgres: deploy 0.0.3 once more, delete the file there, and deploy this version again.`);
+        throw new Error(`The threads went on in ${path} after they came to Postgres, so choose which hold. Those in the file: delete the service db and its volume, and deploy again. Those in Postgres: deploy 0.0.3 with its own uniac.yaml once more, delete the file there, and deploy this version again.`);
       }
       file.close();
       if (Number(at) < clock() - KEPT) for (const end of ['', '-journal', '-wal', '-shm']) rmSync(path + end, { force: true });

@@ -1,5 +1,4 @@
 import { defineElement, useView } from "@uniac/view-system";
-import { neverIn } from "../../service/words.mjs";
 import { fitting, isWhole, request, understood, type Act, type Action, type Draft, type Place } from "./actions";
 import { useItems } from "./items";
 import { drop, send as sendOff, settle, useHalf, useIsKnown, write as writeAt } from "./drafts";
@@ -23,8 +22,6 @@ export const WritingElement = defineElement<{
   writing: boolean;
   /** Why the last one wasn't sent, in the service's words. */
   refused: string | null;
-  /** What it holds that never goes into a thread, such as "a password", so that it is kept nowhere meanwhile. */
-  unkept: string | undefined;
   /** How many posts there are new to the person, who has just written there. */
   news: number;
   onSend: () => void;
@@ -95,7 +92,7 @@ export function Writing({ at, place, thread, members = [], unseen = 0, begin = N
       })}
       actions={actions} idle={idle} names={names} items={items}
       read={(text) => understood(actions, text)} ready={isWhole(all, place, draft)} writing={writing}
-      refused={error?.message ?? null} unkept={neverIn(draft)} news={done ? unseen : 0}
+      refused={error?.message ?? null} news={done ? unseen : 0}
       ends={does.some((name) => name !== "fyi") ? null : ends} onEnd={() => ends && send({ action: ends, fields: {} })} led={led} isReply={place === "post"} onSend={() => send()} onCancel={onLeave ? () => { drop(here); onLeave(); } : null}
     />
   );

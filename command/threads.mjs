@@ -63,9 +63,10 @@ function transcriptTitle(id) {
 // ---- Requests
 
 // What a reader can't see or a terminal acts on is replaced in everything that
-// arrives. Only a text and a description have more than one line.
-const HIDDEN = /[[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]--[\n\t]]/gv;
-const printable = (key, value) => (typeof value === 'string' ? value.replace(HIDDEN, '\uFFFD').replace(['text', 'description'].includes(key) ? /\t/g : /\s+/g, ' ') : value);
+// arrives, but what joins letters or emoji, and the flags that are spelled out.
+// Only a text and a description have more than one line.
+const HIDDEN = /(\p{RGI_Emoji_Tag_Sequence})|[[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]--[\n\t\u200c\u200d\ufe0e\ufe0f]]/gv;
+const printable = (key, value) => (typeof value === 'string' ? value.replace(HIDDEN, (_, flag) => flag ?? '\uFFFD').replace(['text', 'description'].includes(key) ? /\t/g : /\s+/g, ' ') : value);
 
 // The one of this command that this session last used, when the service says that it was
 // another one, and a newer one that there is, which it says once to a session.

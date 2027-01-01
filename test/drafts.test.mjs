@@ -132,19 +132,15 @@ test('drafts go thirty days after their last change, and the oldest first when t
   assert.deepEqual(await has('P99', 'P101', 'T2'), [false, true, true]);
 });
 
-test('what never goes into a thread is in no draft, and neither in the log nor in the database', async (t) => {
+test('a draft is in no log, and one that is taken away is gone from the database too', async (t) => {
   const service = await startService(t);
   const ada = session(service, 'ada', aToken());
-  const secret = `gh${'p'}_${'a1'.repeat(15)}`;
-  // Typed slowly, it was kept before anybody could know it.
-  const { changed } = await keep(ada, 'P7', words(`It is ${secret.slice(0, 20)}`));
-  for (const draft of [words(`It is ${secret}`), words('', { action: 'ask', fields: { to: secret } }), words('', { action: 'ask', fields: { [secret]: '' } }), words('', { action: secret, fields: {} })]) {
-    await assert.rejects(keep(ada, 'P7', draft, { since: changed }), refusedWith(2, /^The draft looks like it holds a GitHub token\.$/));
-  }
+  const { changed } = await keep(ada, 'P7', words('Sentinel'));
   // It was told to a page that wrote there without having seen it.
   assert.ok((await keep(ada, 'P7', words('Apart'), { by: 'another page' })).stands);
+  assert.equal(await service.holds('Sentinel'), true);
   await keep(ada, 'P7', GONE, { since: changed });
-  assert.deepEqual([await service.holds('Apart'), await service.holds(secret.slice(0, 20)), JSON.stringify(service.log).includes(secret.slice(0, 20))], [false, false, false]);
+  assert.deepEqual([await service.holds('Apart'), await service.holds('Sentinel'), JSON.stringify(service.log).includes('Sentinel')], [false, false, false]);
 });
 
 test('a draft has its form, its place and its size', async (t) => {

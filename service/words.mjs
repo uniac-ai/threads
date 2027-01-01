@@ -12,50 +12,24 @@ const name = /^[a-z0-9][a-z0-9.-]{0,60}$/;
 const reference = /^[a-z]{2,20}:[^\s\p{Cc}]{1,200}$/u;
 
 // What a reader can't see or a terminal acts on: control characters, direction
-// marks, characters without a width.
-const HIDDEN = /[[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]--[\n\t]]/v;
+// marks, characters without a width. The flags that are spelled out stay, and so does what joins letters or emoji, but behind
+// plain letters and digits, where it joins nothing and would only make a word look like another one.
+const HIDDEN = /(\p{RGI_Emoji_Tag_Sequence})|[[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Default_Ignorable_Code_Point}]--[\n\t\u200c\u200d\ufe0e\ufe0f]]/gv;
 
-// What never goes in, as far as its form shows it.
-/** @type {[RegExp, string][]} */
-const NEVER = [
-  [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'a private key'],
-  [/\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_\w{20,}/, 'a GitHub token'],
-  [/\buniac_[a-z2-7]{40,}/, 'a Uniac token'],
-  [/\bthreads_[\w-]{40,}/, 'a token of this service'],
-  [/\beyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}/, 'a signed token'],
-  [/\bsk-[\w-]{20,}/, 'an API key'],
-  [/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\bAIza[\w-]{35}/, 'a cloud key'],
-  [/\b(?:sk|rk|whsec)_(?:live|test)?_?[A-Za-z0-9]{20,}/, 'a payment key'],
-  [/:\/\/[^\s/:@]+:[^\s/@]{3,}@/, 'an address with a password'],
-  [/\b(?:password|passwd|secret|token|api[_-]?key)["']?\s*[:=]\s*["']?[^\s"'<>$]{12,}/i, 'a secret with its value'],
-  [/(?<![\w.+-])[.+-]*\b(?!git@)[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b/i, 'an email address'],
-  [/(?<![\d.])(?!127\.0\.0\.1\b)(?:\d{1,3}\.){3}\d{1,3}(?![\d.]*\d)|(?<![\w:])(?:(?:[\da-f]{1,4}:){4,7}[\da-f]{1,4}|(?:[\da-f]{1,4}:){2,6}:[\da-f]{1,4})/i, 'an IP address'],
-];
+const IDLE = /(?<=^|[\0-\x7f])[\u200c\u200d\ufe0e\ufe0f]+(?!\u20e3)/gu;
 
-// What a value looks like it holds of that, if anything.
-export const never = (value) => NEVER.find(([pattern]) => pattern.test(value))?.[1];
+// A text without what is hidden in it, which comes along with what one copies. What ends a line in some programs alone is a
+// space here: whoever put a > before each line of a pasted text didn't see that one, and what follows it would act.
+export const seen = (value) => (typeof value === 'string' ? value.replace(/\r\n/g, '\n').replace(/[\r\v\f\x85\u2028\u2029]/g, ' ').replace(HIDDEN, '$1').replace(IDLE, '') : '');
 
 // Whether something is half written as the page has it: actions with their fields as they were typed, and a text.
 const isWords = (one) => typeof one === 'string';
 export const isDraft = ({ acts, text }) => isWords(text) && Array.isArray(acts) && acts.every((act) => isWords(act?.action) && act.fields?.constructor === Object && Object.values(act.fields).every(isWords));
 
-// What a draft looks like it holds of what never goes in, if anything.
-export const neverIn = ({ acts, text }) => never([...acts.flatMap(({ action, fields }) => [action, ...Object.entries(fields).flat()]), text].join('\n'));
-
-// A draft may break each rule but this one, since its writer alone reads it.
+// A draft may break each rule, since its writer alone reads it.
 export function draft(value) {
   if (!isDraft(value)) throw invalid('A draft is a text, and actions with their fields.');
-  const kind = neverIn(value);
-  if (kind) throw invalid(`The draft looks like it holds ${kind}.`);
   return { acts: value.acts.map(({ action, fields }) => ({ action, fields })), text: value.text };
-}
-
-function allowed(value, what) {
-  const hidden = HIDDEN.exec(value);
-  if (hidden) throw invalid(`${what} holds a hidden character, U+${hidden[0].codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}.`);
-  const kind = never(value);
-  if (kind) throw invalid(`${what} looks like it holds ${kind}.`);
-  return value;
 }
 
 // The first words of a text.
@@ -67,18 +41,18 @@ export function beginning(text) {
 // A text as it was sent, before anything in it is understood. The longest is a
 // post with what it does beside its text.
 export function sent(value) {
-  const body = typeof value === 'string' ? value.replace(/\r\n/g, '\n') : '';
+  const body = seen(value);
   if (!body.trim()) throw invalid('The text is missing.');
   if (body.length > 2 * TEXT_LIMIT) throw invalid(`The text has ${body.length} characters; ${TEXT_LIMIT} is the most. Link to the rest.`);
-  return allowed(body, 'The text');
+  return body;
 }
 
 export function line(value, what) {
-  const text = typeof value === 'string' ? value.trim() : '';
+  const text = seen(value).trim();
   if (!text) throw invalid(`${what} is missing.`);
   if (/[\n\t]/.test(text)) throw invalid(`${what} must be one line.`);
   if (text.length > LINE_LIMIT) throw invalid(`${what} has ${text.length} characters; ${LINE_LIMIT} is the most.`);
-  return allowed(text, what);
+  return text;
 }
 
 // A thread's title, short enough to be read whole in any list.
@@ -139,10 +113,10 @@ export const dayName = (at) => new Date(at).toISOString().slice(0, 16).replace('
 
 // Several lines.
 export function text(value, what) {
-  const body = typeof value === 'string' ? value.replace(/\r\n/g, '\n').replace(/^(?:[ \t]*\n)+/, '').trimEnd() : '';
+  const body = seen(value).replace(/^(?:[ \t]*\n)+/, '').trimEnd();
   if (!body) throw invalid(`${what} is missing.`);
   if (body.length > TEXT_LIMIT) throw invalid(`${what} has ${body.length} characters; ${TEXT_LIMIT} is the most. Link to the rest.`);
-  return allowed(body, what);
+  return body;
 }
 
 // What a thread is about. It stands beside all that is said there, so it is no message itself.
@@ -155,11 +129,11 @@ export function description(value) {
 // The name that an agent gives itself. It can't be taken for another address.
 export function agentName(value) {
   if (typeof value !== 'string' || value.length > 30 || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(value) || /^a?\d+$/.test(value) || ['everybody', 'me'].includes(value)) throw invalid(`"${value}" is not a name such as releases: lowercase letters, digits and hyphens, 30 at most.`);
-  return allowed(value, 'The name');
+  return value;
 }
 
 // The token that an agent has for itself alone. In this form it is long enough
-// that nobody guesses it, and is refused in every text.
+// that nobody guesses it.
 export function agentToken(value) {
   if (typeof value !== 'string' || !/^threads_[\w-]{43}$/.test(value)) throw invalid('An agent\'s own token is threads_ and 43 letters, digits, - or _, made at random.');
   return value;
@@ -189,17 +163,16 @@ export const mentioned = (body) => Array.from(own(body).matchAll(MENTION), ([, a
 
 export function references(values = []) {
   if (!Array.isArray(values) || values.length > 20) throw invalid('References are a list of at most 20.');
-  return [...new Set(values.map((value) => {
-    if (typeof value !== 'string' || !reference.test(value)) throw invalid(`"${value}" is not a reference such as env:dev or pr:shop#2487.`);
-    return allowed(value, 'A reference');
-  }))];
+  const all = values.map(seen);
+  for (const one of all) if (!reference.test(one)) throw invalid(`"${one}" is not a reference such as env:dev or pr:shop#2487.`);
+  return [...new Set(all)];
 }
 
 // A thing is a path: an environment, or a part of one.
 export function thing(value) {
   const parts = typeof value === 'string' ? value.split('/') : [];
   if (!parts.length || parts.length > 4 || !parts.every((part) => name.test(part))) throw invalid(`"${value}" is not a thing such as dev or dev/postgres.`);
-  return allowed(value, 'The name');
+  return value;
 }
 
 // One covers the other when it is the same thing or holds it.

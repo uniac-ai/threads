@@ -176,7 +176,6 @@ a.row:hover, a.row:focus-visible { background: var(--paper-2); }
 
 /* Where one writes, and what is said of it below. */
 .writing { display: flex; flex-direction: column; gap: var(--space-2); }
-.unkept { color: var(--ink); }
 
 .form { display: flex; flex-direction: column; gap: 9px; }
 .form__line { display: flex; justify-content: flex-end; gap: var(--space-2); }
@@ -448,14 +447,16 @@ button.items__name { padding-left: 4px; cursor: pointer; }
 .kinds { display: flex; flex: none; gap: 6px; padding: 8px var(--read-gap); overflow-x: auto; background: var(--surface); border-bottom: var(--line-mid); }
 .kind { flex: none; padding: 4px 8px; font: 600 var(--read-note)/1.2 var(--font-ui); color: var(--text-muted); background: none; border: 1px solid var(--text-faint); cursor: pointer; }
 .kind[aria-pressed="true"] { color: var(--surface); background: var(--ink); border-color: var(--ink); }
-/* A thread or a work as one line in the margin of what one reads, and the page of its digest that opens there. */
-.digest { position: absolute; top: 6px; right: -14.5px; z-index: 15; width: 14.5px; height: calc(var(--whole, 100%) - 12px); user-select: none; --row: 23px; }
-.digest__bar { position: absolute; inset: 0; height: 100%; padding: 0; overflow: hidden; background: none; border: 0; touch-action: none; cursor: default; }
+/* A thread or a work as one line in the margin of what one reads, and the page of its digest that opens there. It has all the room but a gap above and below, where a mark stands for what waits or is new beyond its end. */
+.digest { position: absolute; top: 18px; right: -14.5px; z-index: 15; width: 14.5px; height: calc(var(--whole, 100%) - 36px); user-select: none; --row: 23px; }
+.digest__bar { position: absolute; inset: -18px 0; padding: 0; background: none; border: 0; touch-action: none; cursor: default; }
 .digest__bar span { position: absolute; left: 0; right: 0; }
-.digest__long { top: 0; }
-.digest__bar .digest__whole { top: 0; bottom: 0; left: calc(50% - 1px); width: 2px; background: var(--ink); }
+.digest__bar > .digest__room { inset: 12px 0; overflow: hidden; }
+.digest__bar .digest__long { top: 6px; min-height: calc(100% - 12px); }
+/* It begins a little before the first thing and ends a little after the last, with a mark across it. */
+.digest__bar .digest__whole { top: -6px; bottom: -6px; left: calc(50% - 5px); right: calc(50% - 5px); border: solid var(--ink); border-width: 2px 0; background: linear-gradient(var(--ink) 0 0) center / 2px 100% no-repeat; }
 /* Each piece is drawn around its middle, so that a small one keeps its size. */
-/* What isn't ordinary there, on the bar and before each line of its page alike: a piece of the line, wider than it. Steps are the bar beside a work's title, upright. */
+/* What isn't ordinary there: on the bar a piece of it, wider than it, and before a line of its page a sign of its own. Steps are the bar beside a work's title, upright. */
 .digest__mark { display: flex; align-items: center; justify-content: center; }
 .digest__mark::before { content: ""; flex: none; box-sizing: border-box; height: 100%; }
 .digest__mark--new::before { width: 6px; background: var(--blue); }
@@ -467,24 +468,36 @@ button.items__name { padding-left: 4px; cursor: pointer; }
 .digest__mark--done::before { height: 100%; background: var(--ink); }
 .digest__mark--now::before { background: var(--yellow); }
 .digest__mark--off::before { width: 2px; }
-/* What waits or is new beyond an end of the bar: half a piece there, which leads to it. */
-.digest__bar > .digest__end { z-index: 1; display: flex; justify-content: center; height: 14px; cursor: pointer; background: linear-gradient(var(--paper) 60%, transparent); }
+/* What waits is a sign and not a stretch, so it stays as high as a line of the digest. */
+.digest__mark--yours::before, .digest__mark--others::before { max-height: var(--row); }
+.digest__mark--both::after { max-height: calc(var(--row) - 7px); }
+/* What waits or is new beyond an end of the bar: an arrow in the gap there, which leads to it. */
+.digest__bar > .digest__end { top: 0; height: 12px; cursor: pointer; }
+.digest__bar > .digest__end:last-child { top: auto; bottom: 0; rotate: 180deg; }
 .digest__bar > .digest__end[hidden] { display: none; }
-.digest__end:last-child { bottom: 0; align-items: flex-end; background: linear-gradient(transparent, var(--paper) 40%); }
-.digest__end::before { width: 12px; height: 7px; min-height: 0; pointer-events: none; }
-.digest__end.digest__mark--new::before { height: 5px; }
+.digest__end::before, .digest__end::after { content: ""; position: absolute; pointer-events: none; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.digest__end::before { inset: 2px 1px 2px 1.5px; background: var(--ink); }
+.digest__end::after { inset: 4.5px 3.5px 3.5px 4px; background: var(--yellow); }
+.digest__end--new::before { background: var(--blue); }
+.digest__end--new::after { display: none; }
 /* Where one is, on the bar and in the digest, and the part that the digest shows. */
-.digest__sight { position: absolute; left: 0; right: 0; min-height: 8px; background: color-mix(in srgb, var(--blue) 18%, transparent); pointer-events: none; }
+.digest__sight { position: absolute; left: 0; right: 0; min-height: 8px; background: color-mix(in srgb, var(--blue) 24%, transparent); pointer-events: none; }
 .digest__bar .digest__window { left: 0.5px; right: 1px; min-height: 14px; border: 1.5px solid var(--ink); }
 .digest[data-fits] .digest__window { display: none; }
-.digest__page { position: absolute; top: -6px; right: 100%; bottom: -6px; width: 370px; overflow-y: auto; overscroll-behavior: contain; background: var(--surface); border: solid var(--ink); border-width: 0 var(--border-w); }
+.digest__page { position: absolute; right: calc(100% + 4px); display: flex; width: 370px; max-height: 100%; box-sizing: border-box; background: var(--surface); border: var(--border-w) solid var(--ink); box-shadow: var(--shadow-sm); }
+/* What is between it and the bar belongs to it, and a little above and below, so that it stays open on the way there. */
+.digest__page::before { content: ""; position: absolute; z-index: -1; inset: -18px -6px -18px 0; }
+.digest__rows { position: relative; flex: 1; min-width: 0; padding: 12px 0; overflow-y: auto; overscroll-behavior: contain; }
 .digest__lines { position: relative; margin: 0; padding: 0; list-style: none; }
 .digest__lines > .digest__sight { background: color-mix(in srgb, var(--blue) 8%, transparent); }
-/* A line of the digest is plain, and beside all of them the bar goes on. */
+/* A line of the digest is plain. */
 .digest__row, .digest__part { height: var(--row); }
-.digest__part { display: flex; align-items: center; padding: 0 12px; font: 700 var(--read-note)/1 var(--font-ui); background: var(--paper); }
+.digest__part { display: flex; align-items: center; padding: 0 12px 0 calc(20px + var(--space-2)); font: 700 var(--read-note)/1 var(--font-ui); }
 .digest__row > button { display: flex; align-items: center; gap: var(--space-2); width: 100%; height: 100%; padding: 0 12px 0 8px; font: 400 var(--read-note)/1.2 var(--font-ui); text-align: left; color: var(--ink); background: none; border: 0; cursor: pointer; }
-.digest__row .digest__mark { position: relative; flex: none; align-self: stretch; width: 12px; background: linear-gradient(var(--ink) 0 0) center / 2px 100% no-repeat; }
+.digest__row .digest__mark { position: relative; flex: none; align-self: stretch; align-items: center; width: 12px; }
+.digest__row .digest__mark::before { max-height: 12px; }
+.digest__row .digest__mark--both::after { max-height: 5px; }
+.digest__row .digest__mark--new::before { width: 7px; max-height: 7px; }
 .digest__row .grows { margin-left: calc(var(--depth) * 13px); }
 .digest__row > button:hover { background: var(--paper-2); }
 .digest__row--top > button { font-weight: 600; }

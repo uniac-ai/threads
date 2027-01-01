@@ -180,13 +180,13 @@ test('what is told of a thread is open over it when asked, or beside it once it 
   assert.equal(how({ isPinned: true }), 'thread__boxes');
 });
 
-test('each line of the digest has one length on the bar, with a piece of its own where something waits or is new', () => {
+test('each line of the digest has the same share of the bar, with a piece of its own where something waits or is new', () => {
   const posts = Array.from({ length: 6 }, (_, i) => ({ id: `P${i + 1}`, under: 'T1', at: Date.UTC(2026, 11, 28, 12, i), agent, text: `Post ${i + 1}.` }));
   const line = [{}, {}, { waits: 'others' }, { isNew: true }, { isNew: true }, {}, { waits: 'yours', isNew: true }].map((what, i) => ({ at: i ? `P${i}` : 'T1', depth: 0, ...what }));
   const bar = /class="digest__bar"([^]*?)<\/button>/.exec(shows(posts, [], { line }))[1];
-  // Each line is 8 pixels long there. The day has one of its own, so there are eight.
+  // Each line is 8 pixels long there at least. The day has one of its own, so there are eight.
   assert.match(bar, /digest__long" style="height:64px"/);
-  assert.deepEqual([...bar.matchAll(/digest__mark--(\w+)( digest__mark--both)?" style="top:(\d+)px;height:(\d+)px/g)].map(([, what, both, ...where]) => [what, both ? 'and new' : 'alone', ...where].join(' ')), ['others alone 24 8', 'new alone 32 16', 'yours and new 56 8']);
+  assert.deepEqual([...bar.matchAll(/digest__mark--(\w+)( digest__mark--both)?" style="top:([\d.]+%);height:([\d.]+%)/g)].map(([, what, both, ...where]) => [what, both ? 'and new' : 'alone', ...where].join(' ')), ['others alone 37.5% 12.5%', 'new alone 50% 25%', 'yours and new 87.5% 12.5%']);
 });
 
 test('the steps of a work are pieces of the line beside it, each by how it stands', () => {
@@ -194,5 +194,5 @@ test('the steps of a work are pieces of the line beside it, each by how it stand
   const work = { ...step('W8', 'held'), maker: agent, steps: [step('W1', 'completed'), step('W2', 'off'), step('W3', 'free'), step('W4', 'blocked')], named: [] };
   const line = ['W8', 'W1', 'W2', 'W3', 'W4'].map((at) => ({ at, depth: 0 }));
   const bar = /class="digest__bar"([^]*?)<\/button>/.exec(shows([{ id: 'P1', under: 'W8', at: 1, agent, text: 'One.' }], [], { line, me: agent, its: { head: { id: 'W8', title: 'The page', opener: agent, opened_at: 0, closed_at: null, references: [] }, work, members: [] } }))[1];
-  assert.deepEqual([...bar.matchAll(/digest__mark--step digest__mark--([\w-]+)" style="top:(\d+)px/g)].map(([, how, top]) => `${how} ${top}`), ['done 8', 'off 16', 'now 24', 'to-do 32']);
+  assert.deepEqual([...bar.matchAll(/digest__mark--step digest__mark--([\w-]+)" style="top:(\d+%)/g)].map(([, how, top]) => `${how} ${top}`), ['done 20%', 'off 40%', 'now 60%', 'to-do 80%']);
 });

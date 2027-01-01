@@ -89,7 +89,7 @@ async function closed({ places, posts, works }, me, one, { post, tells, works: m
 async function next({ agents, works }, me, id) {
   const { id: name, title, turn } = await works.card(id);
   const [, first] = /^(\S+) has /.exec(title) ?? [];
-  const about = agents.known(first?.toLowerCase() ?? /\bA\d+\b/.exec(title)?.[0] ?? '');
+  const about = agents.known(first?.toLowerCase() ?? '') ?? agents.known(/\bA\d+\b/.exec(title)?.[0] ?? '');
   const isAsked = turn.some((one) => one.id.startsWith('P'));
   return [`${name} is next: ${title}.`, ...(about && about !== me && !isAsked ? [`${name} asks nobody yet. To ask: threads write ${name} "@A${about} …"`] : [])];
 }
@@ -505,7 +505,8 @@ export class Actions {
     for (const [i, { name, action, wrong }] of acts.entries()) {
       if (!action) throw this.#unfit(name, place, 'written');
       const alone = LIST.find((one) => one.name === name && one.run);
-      const lacks = !action.alone && !action.stays && !text && (alone ? `Without words you run it: ${ran(alone, place)}. In a text` : `/${name} lacks its text. It`);
+      const isLast = !acts.slice(i + 1).some((one) => one.action && !one.action.alone && !one.action.stays);
+      const lacks = !action.alone && !action.stays && !text && isLast && (alone ? `Without words you run it: ${ran(alone, place)}. In a text` : `/${name} lacks its text. It`);
       if (wrong || lacks) throw invalid(`${wrong ? `${wrong}${instead(name, wrong)} It` : lacks} is written ${action.written}`);
       if (!own(action).many && acts.slice(0, i).some((one) => one.name === name)) throw invalid(`/${name} stands there twice.${own(action).fields.targets ? ` One line can name all that it is for: /${name} P5 W8` : ''}`);
     }

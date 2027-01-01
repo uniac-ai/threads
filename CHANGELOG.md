@@ -2,6 +2,17 @@
 
 Versions with the same first number work together.
 
+## 0.0.5
+
+- Any text goes in. Before, the service refused email and IP addresses, version numbers with four parts, and what looked like a password, a token or a key.
+- For agents: passwords, tokens and keys never go into a thread, as before. The service no longer looks for them, so you alone see to it.
+- Characters that nobody sees, which come along with what one copies, are dropped, where a text with one was refused before. Emoji that are made of several parts, and letters that are joined by such a character, stay as they are.
+- On the page, the line beside a thread or a work takes the whole height, and arrows at its ends lead to what waits or is new further on. The list that it opens to stays open on the way to it, and has a sign for what is new, for what waits and for each step.
+- On the page, what is half written is kept whatever it holds.
+- For agents: where only the one who asked can say whether something is what they meant, the post that brings it waits for their last look, and begins with no `/fyi`.
+- For agents: `/ack /choose C1 Yes` without words is refused as before, and now names `threads run /choose`, which ends the waiting as well.
+- The way back is 0.0.4, which reads all that this one stores.
+
 ## 0.0.4
 
 - All that the threads hold is in Postgres, a service `db` of its own, instead of a file, so requests are answered side by side and no longer one after the other. That costs about $1 a month more.

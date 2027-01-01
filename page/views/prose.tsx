@@ -89,7 +89,7 @@ function leading(tree: Node) {
 
 const LANGUAGE: Options = {
   remarkPlugins: [
-    // HTML, footnotes and character references stay as they are written, since the last could bring the hidden characters that the service refuses. A picture is a link to it.
+    // HTML, footnotes and character references stay as they are written, since the last could bring the hidden characters that the service drops. A picture is a link to it.
     function () { Object.assign(this.data(), { micromarkExtensions: [{ disable: { null: ["htmlFlow", "htmlText", "labelStartImage", "characterReference", "gfmFootnoteDefinition", "gfmFootnoteCall", "gfmPotentialFootnoteCall"] } }] }); },
     [remarkGfm, { singleTilde: false }],
     remarkBreaks,

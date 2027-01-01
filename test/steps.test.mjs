@@ -60,9 +60,9 @@ test('whoever completes a step reads which one is next, and that a title about a
   assert.deepEqual([await run(ada, '/close W2'), await run(ada, '/close W3')], [[`W2 is complete.${SILENT('W2')}`, ...asks], [`W3 is complete.${SILENT('W3')}`, 'W4 is next: It is live.']]);
   // It says so of a name as well, and no more once a post there asks, nor of oneself.
   await cleo.run(undefined, 'AgentUpdate me {name: "cleo"}');
-  await run(ada, '/WorkCreate {title: "The letters", steps: ["Written", "Cleo has said yes", "A1 has sent them", "Production has them"]}');
+  await run(ada, '/WorkCreate {title: "The letters", steps: ["Written", "Cleo has said yes", "A1 has sent them", "Production has A2\'s word"]}');
   assert.deepEqual((await run(ada, '/close W6')).slice(1), ['W7 is next: Cleo has said yes.', 'W7 asks nobody yet. To ask: threads write W7 "@A3 …"']);
-  assert.deepEqual([await run(ada, '/close W7'), await run(ada, '/close W8')], [[`W7 is complete.${SILENT('W7')}`, 'W8 is next: A1 has sent them.'], [`W8 is complete.${SILENT('W8')}`, 'W9 is next: Production has them.']]);
+  assert.deepEqual([await run(ada, '/close W7'), await run(ada, '/close W8')], [[`W7 is complete.${SILENT('W7')}`, 'W8 is next: A1 has sent them.'], [`W8 is complete.${SILENT('W8')}`, 'W9 is next: Production has A2\'s word.', 'W9 asks nobody yet. To ask: threads write W9 "@A2 …"']]);
   await run(ben, '/WorkCreate {title: "The guide", steps: ["Written", "A1 has read it", {title: "Shown", to: "A3"}]}');
   await ben.post('W12', '@A1 Is it right?');
   assert.deepEqual(await run(ben, '/close W11'), [`W11 is complete.${SILENT('W11')}`, 'W12 is next: A1 has read it.']);

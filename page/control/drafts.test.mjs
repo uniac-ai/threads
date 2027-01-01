@@ -44,18 +44,12 @@ test('what somebody typed is there again, with its actions, until it is cancelle
   assert.deepEqual([(await open()).typedAt(), kept()], [['P7'], ['threads:draft:P7']]);
 });
 
-test('what nobody typed, and what the service would refuse to hold, is never kept', async (t) => {
+test('what nobody typed is never kept', async (t) => {
   const { open, page, kept } = await alone(t);
   types(page, 'P7', words('  ', { action: 'ask', fields: { to: '' } }));
   page.write('T1', NOTHING, () => ({ draft: words('What it is about.', { action: 'describe', fields: { title: 'A thread' } }), isGiven: true }));
   assert.deepEqual([page.typedAt(), kept()], [[], []]);
   types(page, 'P7', words('It goes to ada'));
-  assert.deepEqual(kept(), ['threads:draft:P7']);
-  types(page, 'P7', words('It goes to ada@example.com'));
-  assert.deepEqual([page.typedAt(), kept()], [['P7'], []]);
-  types(page, 'P7', words('It goes', { action: 'ask', fields: { to: `gh${'p'}_${'a'.repeat(30)}` } }));
-  assert.deepEqual(kept(), []);
-  types(page, 'P7', words('It goes to Ada'));
   assert.deepEqual(kept(), ['threads:draft:P7']);
 });
 
@@ -337,45 +331,4 @@ test('a page goes on from what it wrote itself, also when it never heard that th
   await computer.opens();
   await phone.looks();
   assert.deepEqual([computer.shows(), phone.shows(), computer.entries()], ['', '', []]);
-});
-
-test('a text that is not kept stays in its field, whatever another device writes', async (t) => {
-  const { passes, device } = devices(t);
-  const [computer, phone] = [device(), device()];
-  await computer.opens();
-  await phone.opens();
-  await phone.types('There');
-  await computer.types('To ada', 10);
-  await computer.types('To ada@example.com');
-  assert.deepEqual([await computer.looks(), computer.shows()], [[], 'To ada@example.com']);
-  await phone.types('There, and on');
-  await computer.types('To ada@example.com, again');
-  await phone.looks();
-  assert.deepEqual([phone.shows(), computer.shows()], ['There, and on', 'To ada@example.com, again']);
-  await computer.types('To Ada');
-  await passes(1000);
-  await phone.looks();
-  assert.deepEqual([phone.shows(), computer.shows()], ['There, and on\n\nTo Ada', 'There, and on\n\nTo Ada']);
-  // Taken away instead, it leaves the place to the other one.
-  await computer.types('To ada@example.com');
-  await phone.types('There');
-  assert.deepEqual([await computer.looks(), computer.shows()], [[], 'To ada@example.com']);
-  computer.page.drop('P7');
-  await done();
-  assert.equal(computer.shows(), 'There');
-});
-
-test('what must never be kept is let go of everywhere as soon as it shows, however slowly it was typed', async (t) => {
-  const { service, device } = devices(t);
-  const [computer, phone] = [device(), device()];
-  await computer.opens();
-  await phone.opens();
-  const secret = `gh${'p'}_${'b7'.repeat(12)}`;
-  for (let i = 1; i <= secret.length; i += 1) await computer.types(`It is ${secret.slice(0, i)}`, i < 22 ? 1000 : 0);
-  await phone.looks();
-  for (const held of [service.held(), JSON.stringify(computer.entries()), JSON.stringify(phone.entries()), phone.shows()]) assert.ok(!held.includes('b7b7'), held);
-  assert.equal(computer.shows(), `It is ${secret}`);
-  await computer.types('It is with Ada');
-  await phone.looks();
-  assert.equal(phone.shows(), 'It is with Ada');
 });
