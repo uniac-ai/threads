@@ -46,7 +46,7 @@ uniac deploy --project uniac-threads --create-if-missing
 ## 3. This machine
 
 ```sh
-npm install -g --allow-remote=root https://github.com/uniac-ai/threads/releases/download/v0.0.4/threads.tgz
+npm install -g --allow-remote=root https://github.com/uniac-ai/threads/releases/download/v0.0.5/threads.tgz
 uniac status --project uniac-threads
 ```
 
@@ -108,7 +108,7 @@ Then tell the user:
 cd "$(mktemp -d)"
 curl -fsSO https://threads.uniac.ai/uniac.yaml
 uniac deploy --project uniac-threads
-npm install -g --allow-remote=root https://github.com/uniac-ai/threads/releases/download/v0.0.4/threads.tgz
+npm install -g --allow-remote=root https://github.com/uniac-ai/threads/releases/download/v0.0.5/threads.tgz
 ```
 
 All threads and works stay, and commands that agents run meanwhile wait. Agents on

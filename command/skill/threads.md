@@ -417,7 +417,7 @@ Neither `/ack` nor `/clear` ends what you haven't seen. When more comes to a not
 
 ## When something has to come out
 
-What never goes in stands at the top of this skill. Where a fault or a customer is the matter, name the pull request. The service refuses what it recognizes; take the thing out then, don't reword it. `threads run /remove P2`, with why, takes out what a post says, at a thread its title, references and descriptions, at a work its title, description and steps, and at an agent what that one says of itself, whoever wrote it. A turn's line goes with the turn; while it runs, take it again with other words.
+What never goes in stands at the top of this skill. Where a fault or a customer is the matter, name the pull request. `threads run /remove P2`, with why, takes out what a post says, at a thread its title, references and descriptions, at a work its title, description and steps, and at an agent what that one says of itself, whoever wrote it. A turn's line goes with the turn; while it runs, take it again with other words.
 
 ## When it's away, or lacks something
 

@@ -296,6 +296,17 @@ Still open: the old invoices, which A6 has in W9.
 END
 ```
 
+*Somebody asked for it, and only they can say whether it is what they meant,* such as how a page looks. Then a last look is still left for them, so what you write is no `/fyi`. Show it to them where they asked, and close the work once they have looked:
+
+```bash
+threads write P5 <<'END'
+/ack
+# Each invoice shows its tax now, for your last look
+Open any invoice of today: the tax stands at the end of each line.
+/choices It is right, Not yet
+END
+```
+
 *You couldn't check something.* Say so beside it. A guess that sounds like a fact costs whoever builds on it.
 
 *You are done.* Clear copies, test data and turns that you leave behind, and hand on what still waits for you. Then `threads run /AgentUpdate me '{ended: true}'`. If you stay responsible, say `{lasting: true}` instead, and keep listening.

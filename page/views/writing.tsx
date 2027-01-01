@@ -31,7 +31,7 @@ const fieldsOf = (fields: Field[], offers: Record<"targets" | "which", EditorNam
 };
 
 /** A field to write in, with what the text does at its head. */
-export function WritingView({ draft, onChange, actions, idle, names, items, read, ready, writing, refused, unkept, news, ends, onEnd, led, isReply, onSend, onCancel }: Props) {
+export function WritingView({ draft, onChange, actions, idle, names, items, read, ready, writing, refused, news, ends, onEnd, led, isReply, onSend, onCancel }: Props) {
   const phone = useOnPhone();
   const agents = names.map(({ agent, name, title }) => ({ code: agent, name: name ?? title, write: name ?? agent }));
   const offers = { targets: draft.acts.some(({ action }) => action === "open") ? [...agents, { code: "everybody", name: "All agents", write: "everybody" }] : agents, which: [...WHICH, ...agents] };
@@ -55,7 +55,7 @@ export function WritingView({ draft, onChange, actions, idle, names, items, read
         names={agents}
         label={text ? titled(text.field) : own}
         placeholder={text ? titled(text.field) : phone ? "Write, or / for an action" : `Write ${isReply ? "a reply" : "a post"}, /fyi when it needs nothing, @ for an agent`}
-        note={<><strong className="unkept" role="status">{unkept && `Not kept while it holds ${unkept}. `}</strong>{last && (phone ? `${briefly(last)}. ` : `${last.does.charAt(0).toUpperCase() + last.does.slice(1)}. Others see ${last.seen}. `)}{calls && "Ack ends the waiting for you. The reply waits for an answer, unless it says /fyi. "}</>}
+        note={<>{last && (phone ? `${briefly(last)}. ` : `${last.does.charAt(0).toUpperCase() + last.does.slice(1)}. Others see ${last.seen}. `)}{calls && "Ack ends the waiting for you. The reply waits for an answer, unless it says /fyi. "}</>}
       >
         {onCancel && <Press variant="ghost" onClick={onCancel}>Cancel</Press>}
         {calls ? buttons.reverse() : buttons}

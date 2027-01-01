@@ -69,7 +69,7 @@ test('an environment is taken for 2 hours at most, a part for 24', async (t) => 
     await ada.take(thing, most);
     for (const minutes of [most + 1, 0, 1.5, null]) await assert.rejects(() => ada.take(thing, minutes), new RegExp(`1 to ${most} minutes`));
   }
-  for (const thing of ['Dev', 'dev/', 'dev/203.0.113.7']) await assert.rejects(() => ada.take(thing), { code: 'invalid' });
+  for (const thing of ['Dev', 'dev/']) await assert.rejects(() => ada.take(thing), { code: 'invalid' });
 });
 
 test('what a later version keeps beside threads and posts stays out of an inbox', async (t) => {

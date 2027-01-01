@@ -26,7 +26,6 @@ test('each agent states its parent', async (t) => {
   await card(ben, { parent: 'manager' });
   await card(cleo, { parent: 'A2' });
   for (const [one, parent] of [[ada, 'A1'], [ada, 'A3'], [ben, 'cleo'], [ben, 'A9']]) await assert.rejects(card(one, { parent }), refusedWith(2, /can't be your parent|no agent/));
-  await assert.rejects(card(ada, { about: 'Call 203.0.113.7' }), refusedWith(2, /an IP address/));
   assert.deepEqual(await listed(ada), ['A1 Releases', 'A2 A1', 'A3 A2', 'A4']);
   // Who is gone stays while somebody is below it.
   await away(2, 8);

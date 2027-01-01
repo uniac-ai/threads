@@ -43,7 +43,7 @@ test('an option stands before the words of a line or behind them, and never beco
     ['/open Tax --to A4 --ref env:dev\nIn each line.', { '--to': ['A4'], '--ref': ['env:dev'], title: 'Tax', description: 'In each line.' }],
     ['/open --to A1 --ref env:dev Tax in it --to A2, A4 --ref part:web', { '--to': ['A1', 'A2', 'A4'], '--ref': ['env:dev', 'part:web'], title: 'Tax in it' }, '/open lacks its description.'],
     ['/open What --live shows\nx', { title: 'What --live shows', description: 'x' }], ['/open What `--to` does\nx', { title: 'What `--to` does', description: 'x' }], ['/open Tax\nIt goes --to A4', { title: 'Tax', description: 'It goes --to A4' }],
-    ['/open Tax --to\nx', {}, '--to needs its value.'], ['/open Tax --to A4 in each line\nx', {}, '/open has words on both sides of its options: in each line'],
+    ['/open Tax --to\nx', {}, '--to needs its value.'], ['/open Tax --to A4 in each line\nx', {}, '/open has words on both sides of its options: in each line.'],
   ]) {
     const { acts: [{ said: has, wrong: is }] } = line.read(of('nothing'), text);
     assert.deepEqual([has, is], [said, wrong], text);

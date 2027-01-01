@@ -1,4 +1,4 @@
-import { isDraft, neverIn } from "../../service/words.mjs";
+import { isDraft } from "../../service/words.mjs";
 import type { Draft } from "./actions";
 
 /** A draft as the service keeps it, with when it was changed last. One that was sent or cancelled has no words. */
@@ -58,8 +58,6 @@ export function keeper(onFound: (place: string, draft: Draft, isApart: boolean) 
   const unsaved = new Map(stored(self));
   /** What the service has, as far as this page shows it. */
   const saved = new Map<string, { words: string; changed: number }>();
-  /** Where something stands in a field here that is never kept. No other text takes its place. */
-  const never = new Set<string>();
   let service: Service | undefined;
   let pause: ReturnType<typeof setTimeout> | undefined;
   /** One look or save at a time, so that none is overtaken. What fails is tried again at the next. */
@@ -90,7 +88,7 @@ export function keeper(onFound: (place: string, draft: Draft, isApart: boolean) 
 
   /** Takes in what is new with the service, and says where something is written now. What isn't saved here stays, and saving it shows whether it was written apart. */
   async function look() {
-    const found = (await service!.list()).filter(({ place, changed }) => changed > (saved.get(place)?.changed ?? 0) && !unsaved.has(place) && !never.has(place));
+    const found = (await service!.list()).filter(({ place, changed }) => changed > (saved.get(place)?.changed ?? 0) && !unsaved.has(place));
     return found.filter(({ place, changed, ...draft }) => find(place, draft, changed, false)).map(({ place }) => place);
   }
 
@@ -101,7 +99,7 @@ export function keeper(onFound: (place: string, draft: Draft, isApart: boolean) 
     if (!stands) {
       saved.set(place, { words: one.words, changed });
       hold(place, now === one ? undefined : { ...now, since: changed });
-    } else if (now === one && !never.has(place)) {
+    } else if (now === one) {
       hold(place);
       return find(place, stands, changed, true);
     }
@@ -121,17 +119,14 @@ export function keeper(onFound: (place: string, draft: Draft, isApart: boolean) 
     unsaved: [...unsaved].filter(([, { words }]) => words !== GONE).map(([place, { words }]) => [place, JSON.parse(words) as Draft] as const),
     connect: (to: Service) => { service = to; },
     /** Whether all that is written here is with the service. */
-    isSaved: () => !unsaved.size && !never.size,
+    isSaved: () => !unsaved.size,
     save,
     catchUp: () => inTurn(async () => [...await look(), ...await saveAll()], []),
-    /** Keeps what stands at a place now, or lets go of it: at once when it is gone or must never be kept, such as a password, and else when nobody typed for a second. */
+    /** Keeps what stands at a place now, or lets go of it: at once when it is gone, and else when nobody typed for a second. */
     keep(place: string, draft: Draft) {
-      const isNever = !!neverIn(draft);
-      const isAgain = never.delete(place) && !isNever;
-      if (isNever) never.add(place);
-      const words = isNever ? GONE : wordsOf(draft);
+      const words = wordsOf(draft);
       const before = unsaved.get(place);
-      if (words === ((before ?? saved.get(place))?.words ?? GONE) && !isAgain) return;
+      if (words === ((before ?? saved.get(place))?.words ?? GONE)) return;
       hold(place, { words, changed: Date.now(), since: before?.since ?? saved.get(place)?.changed ?? 0, by: self });
       clearTimeout(pause);
       if (words === GONE) void save();

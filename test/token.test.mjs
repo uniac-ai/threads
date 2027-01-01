@@ -143,9 +143,7 @@ test('a token has the form of one, and is not that of the service', async (t) =>
   const service = await startService(t);
   for (const token of ['', 'robin', 'threads_short', `${aToken()} `, 7, [aToken()]]) await assert.rejects(me(session(service, 'ada', token)), refusedWith(2, /^An agent's own token is threads_ and 43 letters/));
   await assert.rejects(me(session(service, 'ada', service.access.token)), refusedWith(2, /another one than that of its computer/));
-  const ada = session(service, 'ada');
-  assert.equal((await me(ada)).token_at, null);
-  await assert.rejects(ada.open('everybody', 'A title', { description: `It is ${aToken()}` }), refusedWith(2, /looks like it holds a token of this service/));
+  assert.equal((await me(session(service, 'ada'))).token_at, null);
 });
 
 test('the command brings the token that is in its environment, keeps it nowhere, and shows who has one', { timeout: 60_000 }, async (t) => {

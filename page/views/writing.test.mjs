@@ -14,15 +14,6 @@ test('a reply takes the cursor where one is led to it', (t) => {
   for (const led of [true, false]) assert.equal(load().render({ ...plain, led, onCancel: () => {} }).includes('takes-cursor'), led);
 });
 
-test('a text that is not kept says why, right at its field', (t) => {
-  const { matchMedia } = globalThis;
-  t.after(() => { globalThis.matchMedia = matchMedia; });
-  globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
-  const plain = { draft: { acts: [], text: 'Tonight' }, actions: [], idle: [], names: [], items: [], news: 0, refused: null, ends: null, led: false };
-  const said = (unkept) => load().render({ ...plain, unkept }).match(/role="status">([^<]*)</)[1];
-  assert.deepEqual([said(undefined), said('an email address')], ['', 'Not kept while it holds an email address. ']);
-});
-
 test('who wrote where something is new is told so, beside what was refused', (t) => {
   const { matchMedia } = globalThis;
   t.after(() => { globalThis.matchMedia = matchMedia; });

@@ -189,6 +189,8 @@ test('a post with /fyi waits only for whom another line names, and one that offe
   const choose = await ben.write(ask, '/ack\n/choices Now, Later\nIt can also be now.');
   assert.deepEqual([numbers(choose.waits), (await ada.stands()).waiting], [['A1'], ['It can also be now.']]);
   await assert.rejects(ben.write(ask, '/fyi'), refusedWith(2, /^\/fyi lacks its text\. It is written \/fyi <text>$/));
+  // Whoever gives no words is told how to run what goes further than the ack, since that ends the waiting too.
+  await assert.rejects(ben.write(ask, '/ack /choose C1 Now'), refusedWith(2, /^Without words you run it: threads run \/choose /));
 });
 
 test('one post is one line and one ack, however it reaches an agent, and below one\'s own a reply is for whom that was', async (t) => {
@@ -353,12 +355,10 @@ test('a line that begins with a slash and a word acts, and every other line is t
     ['Yes.\n/join', /^\/join makes no post: threads run \/join T1$/], ['/add A3', /^\/add makes no post: threads run \/add T1 <agent>/], ['/remove Why', /^\/remove makes no post: threads run \/remove T1 <why>$/], ['/leave --all', /makes no post/],
     ['/assign me', /^There is no action \/assign\./],
   ]) await assert.rejects(ada.write(id, text), refusedWith(2, why), String(text));
-  // Its words are looked at before it is understood, and the refusal doesn't repeat what was found.
-  for (const text of ['/cloes someone@example.com', '/someone@example.com', '/close --someone@example.com x', '/choices someone@example.com x', '/open --ref mail:someone@example.com A title\nx']) await assert.rejects(ada.write(id, text), (error) => /an email address/.test(error.message) && !error.message.includes('someone'), text);
   // The same for what is run: it takes no text, and what needs one says how it is written.
   for (const [action, why] of [
     ['nothing', /^There is no action \/nothing\. There are \/ack, \/close, \/choose, \/react, \/WorkCreate, \/WorkUpdate, \/AgentUpdate, \/join, \/add, \/subscribe, \/unsubscribe, \/clear, \/mark, \/pin, \/group, \/leave, \/remove\.$/], ['/', /^There is no action \/\. There are/], ['', /The text is missing/], [undefined, /The text is missing/], ['open x', /^\/open stands without a place/], ['close', /^\/close makes a post: threads write T1 "\/close \[--all\] <outcome>"$/],
-    ['choices a, b', /^\/choices makes a post/], ['/join now', /^\/join takes no more words\. It is written: threads run \/join T1$/], ['join\njoin', /takes no more words/], ['leave --all', /^\/leave has no --all\./], ['remove', /^\/remove lacks its why\./], ['add someone@example.com', /an email address/],
+    ['choices a, b', /^\/choices makes a post/], ['/join now', /^\/join takes no more words\. It is written: threads run \/join T1$/], ['join\njoin', /takes no more words/], ['leave --all', /^\/leave has no --all\./], ['remove', /^\/remove lacks its why\./],
   ]) await assert.rejects(ada.run(id, action), refusedWith(2, why), action);
   await assert.rejects(ada.run('A2', 'join'), refusedWith(2, /^A2 is an agent/));
   assert.equal((await ada.show(`${id}:first`, true)).posts.length, written);
@@ -950,7 +950,6 @@ test('a new description and title reach everybody a thread was announced to, als
   await cleo.read(named);
   await ada.post(id, 'Only for its members.');
   assert.deepEqual([(await ben.stands()).updates, (await cleo.stands()).updates], [{ [named]: 'A1 opened this for you, 1' }, {}]);
-  await assert.rejects(ada.describe(id, 'Mail to someone@example.com'), refusedWith(2, /an email address/));
   await ada.describe(id, 'Restart at 18:00 UTC', 'Later.');
   assert.deepEqual((await ben.show(id)).posts.map(({ text }) => text), ['Later.', 'Only for its members.']);
   await ada.describe(named);
@@ -1017,24 +1016,32 @@ test('threads are found by reference, by word and by who is in them, closed ones
   assert.deepEqual((await ada.speak('GET', '/v1/threads?closed')).threads.map(({ title, outcome }) => [title, outcome]), [['Later', 'It is out. …'], ['Redis restarts', undefined], ['The forum', 'Fast again.']]);
 });
 
-test('words that never go in are refused wherever somebody writes, and nothing of them stays', async (t) => {
-  const { service, ada } = await three(t);
+test('a title and a text have their form and their size, and a thread that lacks it is not opened', async (t) => {
+  const { ada } = await three(t);
   const open = (title, description = 'x', options = '') => ada.write(undefined, `/open --to everybody ${options}${title}\n${description}`);
   for (const [[title, description, options], why] of [
-    [['A', `The key is ghp_${'a'.repeat(36)}`], /a GitHub token/], [['A', `Use uniac_${'a2b7c'.repeat(17)}.`], /a Uniac token/], [[`It is threads_${'a-B_2'.repeat(9)}`], /a token of this service/], [['A', 'postgres://admin:hunter22@db/x'], /an address with a password/], [['A', '-----BEGIN PRIVATE KEY-----'], /a private key/],
-    [['password = correct-horse-battery'], /a secret with its value/], [['Mail to someone@example.com'], /an email address/], [['A', 'Reboot 203.0.113.7'], /an IP address/],
-    [['A', 'It is 2001:db8::7.'], /an IP address/], [['A', 'x', '--ref mail:someone@example.com '], /an email address/],
-    [['It is \u202egnorts'], /hidden character, U\+202E/], [['A', 'a\u001b[31mred'], /hidden character, U\+001B/],
-    [[''], /lacks its title/], [['x'.repeat(201)], /201 characters; 200/], [['A', 'x'.repeat(5001)], /5001 characters; 5000/], [['A', 'x'.repeat(10_000)], /10\d\d\d characters; 5000/], [['A', '\u4e16'.repeat(6000)], /and a text 5000 characters/],
+    [['\u200b'], /lacks its title/], [[''], /lacks its title/], [['x'.repeat(201)], /201 characters; 200/], [['A', 'x'.repeat(5001)], /5001 characters; 5000/], [['A', 'x'.repeat(10_000)], /10\d\d\d characters; 5000/], [['A', '\u4e16'.repeat(6000)], /and a text 5000 characters/],
     [['A', 'x', '--to ben '], /no agent "ben"/], [['A', 'x', '--to A99 '], /no agent "A99"/], [['A', 'x', '--ref nothing '], /not a reference/],
   ]) await assert.rejects(open(title, description, options), refusedWith(2, why), String(why));
   assert.deepEqual((await ada.speak('GET', '/v1/threads?closed')).threads, []);
-  const id = await ada.open('everybody', 'The token table is small', { description: 'The secret is rotated by rotate_api_tokens; see password reset. git@github.com:a/b, 127.0.0.1:80, version 2.41.0, 10:30:15.' });
-  const ask = await ada.post(id, '@A2 Fine?');
-  const words = 'postgres://admin:hunter22@db/x';
-  for (const [at, text] of [[id, words], [id, `/open ${words}`], [ask, words], [ask, `/ack ${words}`], [id, `/close ${words}`], [id, `/describe\n${words}`], [id, `/describe ${words}\nx`]]) await assert.rejects(ada.write(at, text), refusedWith(2, /with a password/));
-  await assert.rejects(ada.run(ask, `remove ${words}`), refusedWith(2, /with a password/));
-  assert.equal(await service.holds('hunter22'), false);
+});
+
+test('a text goes in whatever it is about, and what nobody sees of it is dropped', async (t) => {
+  const { ada, ben } = await three(t);
+  const id = await ada.open('everybody', 'Mail to someone@example.com', { description: 'Reboot 203.0.113.7, which is 2001:db8::7, to 1.2.3.4.', references: ['mail:someone@example.com'] });
+  const { title, references, text } = (({ thread, posts: [first] }) => ({ ...thread, text: first.text }))(await ben.show(`${id}:first`, true));
+  assert.deepEqual([title, references, text], ['Mail to someone@example.com', ['mail:someone@example.com'], 'Reboot 203.0.113.7, which is 2001:db8::7, to 1.2.3.4.']);
+  const said = async (words) => { await ada.post(id, words); return (await ada.show(`${id}:first`, true)).posts.at(-1).text; };
+  // What may stand there is for whoever writes to know, and not for the service.
+  const secret = 'The password = correct-horse-battery, at postgres://admin:hunter22@db/x';
+  assert.equal(await said(secret), secret);
+  // What one copies brings along marks without a width.
+  assert.equal(await said('\ufeffa\u200bb so\u00adft \u202egnorts \u001b[31mred\u0000 \u{e0061}x\ud800'), 'ab soft gnorts [31mred x');
+  assert.equal(await said('a\r\nb'), 'a\nb');
+  // What joins letters or emoji is a part of them. Behind plain letters and digits it joins nothing, and would only hide.
+  assert.equal(await said('@A\u200d9 a\ufe0fb\u200c'), '@A9 ab');
+  const joined = 'Thanks \u2764\ufe0f 1\ufe0f\u20e3 \u{1f468}\u200d\u{1f469}\u200d\u{1f467} \u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f} \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645';
+  assert.equal(await said(joined), joined);
 });
 
 test('what is removed is gone from the database, a closed thread after 30 days, and a turn once it is over', async (t) => {
@@ -1049,7 +1056,7 @@ test('what is removed is gone from the database, a closed thread after 30 days, 
   }
   for (const age of ['over', 'running']) await ada.speak('PUT', `/v1/turns/dev%2F${age}`, { what: `Sentinel-turn-${age}`, minutes: 5 });
   const ask = await ada.post('T1', '@A2 Sentinel-Question');
-  for (const [action, why] of [['remove', /lacks its why/], ['remove It said token=hunter22hunter22', /secret/]]) await assert.rejects(ben.run('T1', action), refusedWith(2, why));
+  await assert.rejects(ben.run('T1', 'remove'), refusedWith(2, /lacks its why/));
   for (const place of ['T1', ask]) await ben.run(place, 'remove It names a customer');
   const { thread: left, posts: [first, , , , asked] } = await ada.show('T1:first', true);
   assert.deepEqual([left.title, left.references, first.text, asked.text], ['Removed', [], ...Array(2).fill('Removed by A2: It names a customer')]);

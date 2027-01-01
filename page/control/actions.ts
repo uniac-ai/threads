@@ -1,4 +1,5 @@
 import * as line from "../../service/line.mjs";
+import { seen } from "../../service/words.mjs";
 import type { Request } from "./service";
 
 export type Field = { field: string; kind: "targets" | "which" | "lines" | "reference" | "question" | "number" | "choices" | "chosen" | "flag" | "word" | "one" | "line" | "text" | "work" | "agent" | "agents" | "steps" | "inside" | "works" | "blockers" | "me"; /** The words of which it is one. */ of?: string[]; needed: boolean; /** It is written within braces. */ within?: boolean };
@@ -51,9 +52,9 @@ export const request = (actions: Action[], place: Place, at: string | undefined,
   return isRun(actions, place, draft) ? ["POST", "run", { ...(known(actions, place, draft.acts[0]!.action)!.at !== "anywhere" && { at }), action: text.slice(1) }] : ["POST", "write", { at, text }];
 };
 
-/** What an agent would type as a draft. A line that can't act there stays in its text. */
+/** What an agent would type as a draft, without what is hidden in it, as the service reads it. A line that can't act there stays in its text. */
 export function understood(actions: Action[], typed: string): Draft {
-  const { acts, text } = line.read(actions, typed);
+  const { acts, text } = line.read(actions, seen(typed));
   const draft: Draft = { acts: [], text: text.replaceAll(line.SHOWN, "").trim() };
   for (const { name, action, said } of acts) {
     if (!said || action!.stays) continue;

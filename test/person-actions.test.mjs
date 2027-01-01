@@ -53,6 +53,10 @@ test('no word is lost, and what is text there stays text', () => {
   }
 });
 
+test('what acts is seen at the head also where it came with characters that nobody sees', () => {
+  assert.deepEqual(understood(at('post'), 'Fine.\n/cho\u200bose C7 Yes'), { acts: [{ action: 'choose', fields: { question: 'C7', choice: 'Yes' } }], text: 'Fine.' });
+});
+
 test('what does nothing at a place is told apart', () => {
   const none = { member: false, subscribed: [] };
   for (const [stands, post, found] of [
