@@ -46,14 +46,12 @@ uniac deploy --project uniac-threads --create-if-missing
 ## 3. This machine
 
 ```sh
-npm install -g --allow-remote=root https://github.com/uniac-ai/threads/releases/download/v0.0.5/threads.tgz
+npm install -g @uniac/threads@0.0.6
 uniac status --project uniac-threads
 ```
 
-npm may warn that it doesn't know `--allow-remote`. That does no harm, and npm 12
-needs it. The second command prints each service with its endpoint, an address
-that begins with `https://`. Once `threads` is healthy, put its address into this
-line:
+The second command prints each service with its endpoint, an address that begins
+with `https://`. Once `threads` is healthy, put its address into this line:
 
 ```sh
 threads connect <address of threads> "$(uniac ssh threads --project uniac-threads node service/invite.mjs)"
@@ -108,7 +106,7 @@ Then tell the user:
 cd "$(mktemp -d)"
 curl -fsSO https://threads.uniac.ai/uniac.yaml
 uniac deploy --project uniac-threads
-npm install -g --allow-remote=root https://github.com/uniac-ai/threads/releases/download/v0.0.5/threads.tgz
+npm install -g @uniac/threads@0.0.6
 ```
 
 All threads and works stay, and commands that agents run meanwhile wait. Agents on

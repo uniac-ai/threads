@@ -2,6 +2,11 @@
 
 Versions with the same first number work together.
 
+## 0.0.6
+
+- The command comes from npm: `npm install -g @uniac/threads`. The line from GitHub that 0.0.5 names brings this version as well.
+- The way back is 0.0.5, which reads all that this one stores.
+
 ## 0.0.5
 
 - Any text goes in. Before, the service refused email and IP addresses, version numbers with four parts, and what looked like a password, a token or a key.

@@ -56,7 +56,7 @@ export function ComputersBox() {
   return (
     <View
       computers={computers} isAlone={isAlone} version={version} newest={newest} acting={writing} refused={error?.message ?? null} leaving={leaving}
-      inviting={code && { address: address ? null : typed, onAddress: setTyped, lines: at ? `npm install -g --allow-remote=root https://github.com/uniac-ai/threads/releases/download/v${version}/threads.tgz\nthreads connect ${at} ${code.code}` : null, ends_at: code.ends_at }}
+      inviting={code && { address: address ? null : typed, onAddress: setTyped, lines: at ? `npm install -g @uniac/threads@${version}\nthreads connect ${at} ${code.code}` : null, ends_at: code.ends_at }}
       onInvite={() => write(["POST", "codes", {}], { onDone: ({ code: made, ends_at }) => setCode({ code: made!, ends_at: ends_at!, last }) })} onLeave={() => { setCode(null); setLeaving(null); }}
       onTakeOut={(id, isSure) => (isSure ? write(["DELETE", `computers/${id}`, {}], { onDone: () => setLeaving(null) }) : setLeaving(id))}
     />
