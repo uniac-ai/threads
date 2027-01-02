@@ -1,9 +1,9 @@
 # The only way in which a version gets out. The tag v1.2.0 publishes that version: first the image, then the
-# release with the command in it, by which people hear of it. A release stays as it was published. To give
+# command on npm, then the release, by which people hear of it. Each stays as it was published. To give
 # people an earlier one again, mark that one as the latest on GitHub.
 #
-# The environment "release" admits the tags v* alone, and no token lies anywhere. Whatever publishes runs
-# nothing of what it publishes, and each job has one right.
+# npm and the registry admit this file in the environment "release", which admits the tags v* alone. So no
+# token lies anywhere. Whatever publishes runs nothing of what it publishes, and each job has one right.
 name: Release
 on:
   push: { tags: ["v*"] }
@@ -13,6 +13,7 @@ defaults:
   run: { shell: bash }
 env:
   IMAGE: ghcr.io/uniac-ai/threads
+  PACKAGE: "@uniac/threads"
 jobs:
   build:
     if: github.repository == 'uniac-ai/threads'
@@ -43,8 +44,28 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     environment: release
+    permissions: { id-token: write }
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26.15.1, package-manager-cache: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { artifact-ids: "${{ needs.build.outputs.command }}" }
+      - run: npm publish --ignore-scripts --access public ./*.tgz
+
+  release:
+    needs: [build, image, command]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    environment: release
     permissions: { contents: write }
     steps:
+      # npm can take minutes until it gives out what it accepted, and nobody hears of a version before.
+      - run: |
+          for _ in {1..120}; do
+            if [ "$(npm view "$PACKAGE@${GITHUB_REF_NAME#v}" version --prefer-online 2> /dev/null)" = "${GITHUB_REF_NAME#v}" ]; then exit 0; fi
+            sleep 15
+          done
+          echo "npm doesn't give this version yet. Run this job once more when it does."; exit 1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { artifact-ids: "${{ needs.build.outputs.command }}" }
       - env: { GH_TOKEN: "${{ github.token }}", DIGEST: "${{ needs.image.outputs.digest }}" }
@@ -52,5 +73,5 @@ jobs:
           version=${GITHUB_REF_NAME#v}
           mv ./*.tgz threads.tgz
           tar -xzOf threads.tgz package/CHANGELOG.md | awk -v version="$version" '/^## /{ is = $2 == version; next } is' > notes.md
-          printf '\nThe command is `threads.tgz`, and the image `%s:%s`, which is `%s`.\n' "$IMAGE" "$version" "$DIGEST" >> notes.md
+          printf '\nThe command is `%s@%s`, also here as `threads.tgz`, and the image `%s:%s`, which is `%s`.\n' "$PACKAGE" "$version" "$IMAGE" "$version" "$DIGEST" >> notes.md
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$version" --notes-file notes.md threads.tgz

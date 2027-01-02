@@ -9,10 +9,10 @@ const { box, inbox, addressOf } = (await bundle(`import { renderToStaticMarkup }
 
 const at = Date.parse('2026-12-30T03:00:00Z');
 const studio = { id: 2, name: 'studio', version: '0.1.0', connected_at: at, looked_at: null, seen: false };
-const inviting = (given) => box({ inviting: { address: null, lines: 'npm install -g a.tgz\nthreads connect https://a.uniac.app code', ends_at: at, ...given } });
+const inviting = (given) => box({ inviting: { address: null, lines: 'npm install -g a@1\nthreads connect https://a.uniac.app code', ends_at: at, ...given } });
 
 test('what lets a computer in is shown once its address is known', () => {
-  assert.match(inviting(), /<code>npm install -g a\.tgz\nthreads connect https:\/\/a\.uniac\.app code<\/code>/);
+  assert.match(inviting(), /<code>npm install -g a@1\nthreads connect https:\/\/a\.uniac\.app code<\/code>/);
   assert.doesNotMatch(inviting(), /The address of/);
   const asked = inviting({ address: '', lines: null });
   assert.match(asked, /The address of[^]*It looks like https:\/\/threads-k3x9\.uniac\.app\./);

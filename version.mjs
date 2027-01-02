@@ -4,13 +4,12 @@ import { readFileSync } from 'node:fs';
 const beside = (name) => readFileSync(new URL(name, import.meta.url), 'utf8');
 const parts = (version) => version.split('.').map(Number);
 
-export const { version: thisVersion } = JSON.parse(beside('package.json'));
+export const { name: PACKAGE, version: thisVersion } = JSON.parse(beside('package.json'));
 
 export const isVersion = (value) => typeof value === 'string' && /^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(value);
 
 export const RELEASES = 'https://github.com/uniac-ai/threads/releases';
-// From npm 12 on, it takes a package from an address only where one allows it for what one names oneself.
-export const installLine = (version) => `npm install -g --allow-remote=root ${RELEASES}/download/v${version}/threads.tgz`;
+export const installLine = (version) => `npm install -g ${PACKAGE}@${version}`;
 
 // Two of them understand each other when their first number is the same.
 export const fits = (one, other) => parts(one)[0] === parts(other)[0];
